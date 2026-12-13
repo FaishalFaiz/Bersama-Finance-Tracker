@@ -11,8 +11,8 @@
 |-------|-------|
 | **Project** | Bersama Finance Tracker |
 | **Started** | 2026-12-12 |
-| **Current Phase** | Fase 2: Bot Telegram + Teks — inti selesai, menunggu webhook publik + verifikasi |
-| **Current Session** | 4 (Implementasi Fase 2) |
+| **Current Phase** | Fase 2: Bot Telegram + Teks — selesai & diverifikasi vs produksi |
+| **Current Session** | 4 (Verifikasi Fase 2 terhadap Supabase & Telegram live) |
 | **Last Updated** | 2026-12-13 |
 | **Next Session Target** | Deploy Vercel, verifikasi auth, uji isolasi data 2 user |
 
@@ -60,11 +60,13 @@
 - [x] Uji E2E lengkap (daftar → profil → kategori → link → parse → Gemini → insert → konfirmasi → ringkasan → isolasi RLS → undo → hapus): lolos
 
 ### 🔄 Next Up
-- [ ] Jalankan `supabase/schema.sql` di Supabase Dashboard (SQL Editor)
-- [ ] Set Site URL & Redirect URLs di Supabase Auth
-- [ ] Set webhook Telegram ke URL publik (Vercel) via `npm run bot:set-webhook -- --url https://...`
-- [ ] Deploy ke Vercel + env vars
+- [x] Jalankan `supabase/schema.sql` di Supabase Dashboard — **selesai**, REST `transactions` 200 OK
+- [x] Set Site URL & Redirect URLs di Supabase Auth — **selesai**
+- [x] Set webhook Telegram ke URL publik — **selesai**, `https://bersama-bot.vercel.app/api/telegram` aktif
+- [x] Verifikasi webhook live: GET 200, POST /start 200, dedupe berfungsi
+- [x] Verifikasi E2E vs Supabase asli: daftar → profil → kategori → link → parse → Gemini → insert → konfirmasi → isolasi RLS → undo: **semua lolos**
 - [ ] (Opsional) set SMTP untuk email konfirmasi massal
+- [ ] Fase 3: Dashboard web lengkap (riwayat, dompet, anggaran, laporan)
 
 ---
 
@@ -87,11 +89,11 @@
 
 | # | Blocker | Status | Detail |
 |---|---------|--------|--------|
-| 1 | Supabase project & keys | ✅ Done | URL + anon + service role sudah di `.env.local` |
-| 2 | Schema SQL dijalankan | ⏳ Pending | Buka SQL Editor Supabase, Run `supabase/schema.sql` |
-| 3 | Gemini API key | ✅ Done | Di `.env.local` |
-| 4 | Telegram bot | ✅ Done | Token + username di `.env.local` |
-| 5 | Vercel account | ⏳ Pending | Perlu connect repo GitHub |
+| 1 | Supabase project & keys | ✅ Done | URL + anon + service role sudah di `.env.local`, REST 200 OK |
+| 2 | Schema SQL dijalankan | ✅ Done | `transactions`, `categories`, `profiles`, dll. tersedia |
+| 3 | Gemini API key | ✅ Done | Model `gemini-3.5-flash-lite`, uji respons JSON valid |
+| 4 | Telegram bot | ✅ Done | Webhook aktif di `https://bersama-bot.vercel.app/api/telegram` |
+| 5 | Vercel account | ⏳ Pending | Perlu connect repo GitHub (deploy sudah bisa dijalankan) |
 | 6 | SMTP (opsional) | ⏳ Later | Hanya jika banyak pendaftar web |
 
 ---
