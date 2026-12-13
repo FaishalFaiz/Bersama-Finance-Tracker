@@ -14,6 +14,7 @@
     "bot:set-webhook": "node scripts/set-webhook.mjs",
     "bot:delete-webhook": "node scripts/delete-webhook.mjs",
     "bot:info": "node scripts/webhook-info.mjs",
+    "bot:link": "node scripts/create-link-code.mjs",
     "test:isolation": "node scripts/verify-isolation.mjs"
   },
   "dependencies": {

@@ -1,5 +1,12 @@
-import { format, formatDistanceToNowStrict, isToday, isYesterday } from "date-fns";
+import { formatDistanceToNowStrict } from "date-fns";
 import { id as localeId } from "date-fns/locale";
+import {
+  wibDateKey,
+  wibDateLabel,
+  wibDateLongLabel,
+  wibMonthLabel,
+  wibTimeLabel,
+} from "@/lib/utils/datetime";
 
 /** Format integer rupiah, e.g. 142000 -> "Rp 142.000". */
 export function formatRupiah(value: number, opts?: { space?: boolean }) {
@@ -33,31 +40,39 @@ function trim(n: number) {
     .replace(".", ",");
 }
 
-/** "Hari Ini", "Kemarin" or a formatted date. */
-export function formatDayLabel(date: Date) {
-  if (isToday(date)) return "Hari Ini";
-  if (isYesterday(date)) return "Kemarin";
-  return format(date, "d MMM yyyy", { locale: localeId });
+function shiftDateKey(key: string, days: number) {
+  const [year, month, day] = key.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1, day + days));
+  return shifted.toISOString().slice(0, 10);
 }
 
-/** e.g. "16:45". */
+/** "Hari Ini", "Kemarin" or a formatted date (WIB). */
+export function formatDayLabel(date: Date, now: Date = new Date()) {
+  const key = wibDateKey(date);
+  const today = wibDateKey(now);
+  if (key === today) return "Hari Ini";
+  if (key === shiftDateKey(today, -1)) return "Kemarin";
+  return wibDateLabel(date);
+}
+
+/** e.g. "16:45" (WIB). */
 export function formatTime(date: Date) {
-  return format(date, "HH:mm");
+  return wibTimeLabel(date);
 }
 
-/** e.g. "12 Des 2026". */
+/** e.g. "12 Des 2026" (WIB). */
 export function formatDate(date: Date) {
-  return format(date, "d MMM yyyy", { locale: localeId });
+  return wibDateLabel(date);
 }
 
-/** e.g. "12 Desember 2026". */
+/** e.g. "12 Desember 2026" (WIB). */
 export function formatDateLong(date: Date) {
-  return format(date, "d MMMM yyyy", { locale: localeId });
+  return wibDateLongLabel(date);
 }
 
-/** e.g. "Mei 2025". */
+/** e.g. "Desember 2026" (WIB). */
 export function formatMonthLabel(date: Date) {
-  return format(date, "MMMM yyyy", { locale: localeId });
+  return wibMonthLabel(date);
 }
 
 /** e.g. "3 menit lalu". */

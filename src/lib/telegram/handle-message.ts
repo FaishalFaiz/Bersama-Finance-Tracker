@@ -1,0 +1,180 @@
+import "server-only";
+
+import { categorizeTransaction } from "@/lib/gemini/categorize";
+import { parseTransactionText } from "@/lib/parsers/transaction";
+import { findLinkedAccount, linkTelegramAccount } from "@/lib/telegram/accounts";
+import { sendMessage } from "@/lib/telegram/client";
+import { previewKeyboard } from "@/lib/telegram/keyboards";
+import {
+  draftMessage,
+  helpMessage,
+  LINK_INVALID_MESSAGE,
+  LINK_TAKEN_MESSAGE,
+  linkSuccessMessage,
+  notUnderstoodMessage,
+  startLinkedMessage,
+  UNDO_EMPTY_MESSAGE,
+  undoSuccessMessage,
+  unlinkedMessage,
+} from "@/lib/telegram/messages";
+import { tryConsumeAiQuota } from "@/lib/telegram/quota";
+import {
+  categoryName,
+  createPendingTransaction,
+  deleteLastTelegramTransaction,
+  loadCategoriesForUser,
+} from "@/lib/telegram/transactions";
+import type { TelegramMessage } from "@/lib/telegram/types";
+
+function botUsername(): string {
+  return process.env.TELEGRAM_BOT_USERNAME ?? "BersamaFinanceBot";
+}
+
+export async function handleMessage(message: TelegramMessage): Promise<void> {
+  const from = message.from;
+  if (!from || from.is_bot) return;
+  if (message.chat.type !== "private") return;
+
+  const text = (message.text ?? "").trim();
+  if (!text) return;
+
+  if (text.startsWith("/")) {
+    await handleCommand(text, message, from.id);
+    return;
+  }
+
+  const account = await findLinkedAccount(from.id);
+  if (!account) {
+    await sendMessage(message.chat.id, unlinkedMessage(botUsername()));
+    return;
+  }
+
+  const parsed = parseTransactionText(text);
+  if (!parsed) {
+    await sendMessage(message.chat.id, notUnderstoodMessage());
+    return;
+  }
+
+  const categories = await loadCategoriesForUser(account.userId);
+  const allowAi = await tryConsumeAiQuota(account.userId);
+
+  const outcome = await categorizeTransaction({
+    text,
+    type: parsed.type,
+    typeConfidence: parsed.typeConfidence,
+    merchant: parsed.merchant,
+    categories,
+    allowAi,
+  });
+
+  const transaction = await createPendingTransaction({
+    userId: account.userId,
+    type: outcome.type,
+    amount: parsed.amount,
+    categoryId: outcome.categoryId,
+    merchant: outcome.merchant,
+    description: parsed.description,
+    occurredAt: parsed.occurredAt,
+    rawInput: text,
+    chatId: message.chat.id,
+    messageId: message.message_id,
+    aiConfidence: outcome.source === "ai" ? outcome.confidence : null,
+  });
+
+  await sendMessage(
+    message.chat.id,
+    draftMessage({
+      type: transaction.type,
+      amount: Number(transaction.amount),
+      categoryName: outcome.categoryName,
+      merchant: transaction.merchant,
+      description: transaction.description,
+      occurredAt: new Date(transaction.occurred_at),
+      confidence: outcome.confidence,
+      source: outcome.source,
+      degraded: outcome.degraded,
+    }),
+    previewKeyboard(transaction.id),
+  );
+}
+
+async function handleCommand(
+  text: string,
+  message: TelegramMessage,
+  telegramUserId: number,
+): Promise<void> {
+  const [rawCommand, ...rest] = text.split(/\s+/);
+  const command = rawCommand.split("@")[0].toLowerCase();
+  const argument = rest.join(" ").trim();
+
+  if (command === "/start") {
+    await handleStart(message, telegramUserId, argument);
+    return;
+  }
+
+  if (command === "/help") {
+    await sendMessage(message.chat.id, helpMessage(botUsername()));
+    return;
+  }
+
+  if (command === "/undo") {
+    const account = await findLinkedAccount(telegramUserId);
+    if (!account) {
+      await sendMessage(message.chat.id, unlinkedMessage(botUsername()));
+      return;
+    }
+
+    const removed = await deleteLastTelegramTransaction(account.userId);
+    if (!removed) {
+      await sendMessage(message.chat.id, UNDO_EMPTY_MESSAGE);
+      return;
+    }
+
+    const name = await categoryName(account.userId, removed.category_id);
+    await sendMessage(
+      message.chat.id,
+      undoSuccessMessage({
+        type: removed.type,
+        amount: Number(removed.amount),
+        categoryName: name,
+      }),
+    );
+    return;
+  }
+
+  await sendMessage(
+    message.chat.id,
+    "Perintah tidak dikenal. Ketik /help untuk melihat daftar perintah.",
+  );
+}
+
+async function handleStart(
+  message: TelegramMessage,
+  telegramUserId: number,
+  argument: string,
+): Promise<void> {
+  if (argument) {
+    const result = await linkTelegramAccount({
+      code: argument,
+      telegramUserId,
+      username: message.from?.username,
+    });
+
+    if (result.status === "ok") {
+      await sendMessage(message.chat.id, linkSuccessMessage(result.account.displayName));
+      return;
+    }
+    if (result.status === "taken") {
+      await sendMessage(message.chat.id, LINK_TAKEN_MESSAGE);
+      return;
+    }
+    await sendMessage(message.chat.id, LINK_INVALID_MESSAGE);
+    return;
+  }
+
+  const account = await findLinkedAccount(telegramUserId);
+  await sendMessage(
+    message.chat.id,
+    account ? startLinkedMessage(account.displayName) : unlinkedMessage(botUsername()),
+  );
+}

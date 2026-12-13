@@ -1,0 +1,200 @@
+import { formatDayLabel, formatRupiah, formatTime } from "@/lib/utils/format";
+import type { TransactionType } from "@/types/database";
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+const TYPE_LABEL: Record<TransactionType, string> = {
+  expense: "Pengeluaran",
+  income: "Pemasukan",
+};
+
+const TYPE_ICON: Record<TransactionType, string> = {
+  expense: "💸",
+  income: "💰",
+};
+
+export interface DraftView {
+  type: TransactionType;
+  amount: number;
+  categoryName: string | null;
+  merchant: string | null;
+  description: string | null;
+  occurredAt: Date;
+  confidence: number | null;
+  source: "ai" | "rule" | "fallback" | "manual";
+  degraded?: "quota" | "error" | "invalid";
+}
+
+function sourceNote(draft: DraftView): string {
+  if (draft.source === "ai") {
+    const percent =
+      draft.confidence === null ? "" : ` (${Math.round(draft.confidence * 100)}%)`;
+    return `Dikategorikan otomatis oleh AI${percent}.`;
+  }
+  if (draft.source === "manual") {
+    return "Kategori dipilih manual. Tersimpan saat kamu menekan Simpan.";
+  }
+  if (draft.degraded === "quota") {
+    return "Kuota AI harian habis — kategori dipilih otomatis.";
+  }
+  if (draft.degraded) {
+    return "AI sedang tidak tersedia — kategori dipilih otomatis.";
+  }
+  return "Kategori dipilih dari aturan otomatis.";
+}
+
+export function draftMessage(draft: DraftView): string {
+  const note = (draft.merchant ?? draft.description ?? "").trim();
+  const lines = [
+    "🧾 <b>Konfirmasi transaksi</b>",
+    "",
+    `${TYPE_ICON[draft.type]} Nominal: <b>${formatRupiah(draft.amount)}</b>`,
+    `📌 Tipe: ${TYPE_LABEL[draft.type]}`,
+    `🏷️ Kategori: ${escapeHtml(draft.categoryName ?? "Belum dipilih")}`,
+    note ? `📝 Catatan: ${escapeHtml(note.slice(0, 120))}` : null,
+    `🗓️ Waktu: ${formatDayLabel(draft.occurredAt)}, ${formatTime(draft.occurredAt)} WIB`,
+    "",
+    `<i>${sourceNote(draft)}</i>`,
+    "",
+    "Simpan transaksi ini?",
+  ];
+
+  return lines.filter((line): line is string => line !== null).join("\n");
+}
+
+export function savedMessage(input: {
+  type: TransactionType;
+  amount: number;
+  categoryName: string | null;
+  occurredAt: Date;
+  balance: number;
+}): string {
+  return [
+    "✅ <b>Transaksi tersimpan</b>",
+    "",
+    `${TYPE_ICON[input.type]} <b>${formatRupiah(input.amount)}</b> · ${TYPE_LABEL[input.type]}`,
+    `🏷️ ${escapeHtml(input.categoryName ?? "Tanpa kategori")}`,
+    `🗓️ ${formatDayLabel(input.occurredAt)}, ${formatTime(input.occurredAt)} WIB`,
+    "",
+    `Saldo bulan ini: <b>${formatRupiah(input.balance)}</b>`,
+    "",
+    "<i>Ketik /undo untuk membatalkan transaksi terakhir.</i>",
+  ].join("\n");
+}
+
+export function cancelledMessage(): string {
+  return "❌ Transaksi dibatalkan. Tidak ada yang dicatat.";
+}
+
+export function categoryPickerMessage(current: string | null): string {
+  return [
+    "🏷️ <b>Pilih kategori</b>",
+    "",
+    current
+      ? `Sekarang: ${escapeHtml(current)}. Pilih yang lebih tepat:`
+      : "Pilih salah satu kategori di bawah:",
+  ].join("\n");
+}
+
+export function unlinkedMessage(botUsername: string): string {
+  return [
+    "👋 Halo! Akun Telegram ini belum terhubung ke Bersama.",
+    "",
+    "Cara menghubungkan:",
+    "1. Masuk ke dasbor web Bersama.",
+    "2. Buka menu <b>Pengaturan → Hubungkan Telegram</b>.",
+    "3. Salin kode 8 karakter, lalu kirim: <code>/start KODE</code>",
+    "",
+    `Bot: @${escapeHtml(botUsername)}`,
+  ].join("\n");
+}
+
+export function startLinkedMessage(name: string): string {
+  return [
+    `Halo, <b>${escapeHtml(name)}</b>! 👋`,
+    "",
+    "Kirim pesan seperti:",
+    "• <code>kopi 25rb</code>",
+    "• <code>makan siang 35 ribu kemarin</code>",
+    "• <code>gaji 8jt</code>",
+    "",
+    "Saya akan menebak kategori, lalu minta konfirmasi sebelum mencatat.",
+    "",
+    "Perintah: /undo · /help",
+  ].join("\n");
+}
+
+export function helpMessage(botUsername: string): string {
+  return [
+    "📖 <b>Cara pakai Bersama</b>",
+    "",
+    "<b>Catat pengeluaran</b>",
+    "<code>kopi 25rb</code>",
+    "<code>belanja bulanan 350rb indomaret</code>",
+    "",
+    "<b>Catat pemasukan</b>",
+    "<code>gaji 8jt</code>",
+    "<code>bonus 1,5jt</code>",
+    "",
+    "<b>Dengan waktu</b>",
+    "<code>makan malam 60rb kemarin</code>",
+    "<code>parkir 5rb tanggal 3</code>",
+    "",
+    "<b>Perintah</b>",
+    "/undo — batalkan transaksi terakhir",
+    "/start KODE — hubungkan akun",
+    "/help — bantuan ini",
+    "",
+    `Bot: @${escapeHtml(botUsername)}`,
+  ].join("\n");
+}
+
+export function notUnderstoodMessage(): string {
+  return [
+    "🤔 Saya belum menemukan nominal di pesan itu.",
+    "",
+    "Coba tulis seperti:",
+    "• <code>kopi 25rb</code>",
+    "• <code>gaji 8jt</code>",
+    "",
+    "Ketik /help untuk contoh lain.",
+  ].join("\n");
+}
+
+export function linkSuccessMessage(name: string): string {
+  return [
+    `✅ Akun berhasil terhubung, <b>${escapeHtml(name)}</b>!`,
+    "",
+    "Sekarang kirim transaksi pertamamu, misalnya <code>kopi 25rb</code>.",
+  ].join("\n");
+}
+
+export const LINK_INVALID_MESSAGE =
+  "⚠️ Kode tautan tidak valid atau sudah kedaluwarsa. Buat kode baru dari dasbor web.";
+
+export const LINK_TAKEN_MESSAGE =
+  "⚠️ Akun Telegram ini sudah terhubung ke akun Bersama lain. Putuskan dulu dari pengaturan akun lama.";
+
+export function undoSuccessMessage(input: {
+  type: TransactionType;
+  amount: number;
+  categoryName: string | null;
+}): string {
+  return [
+    "↩️ <b>Transaksi terakhir dibatalkan</b>",
+    "",
+    `${TYPE_ICON[input.type]} ${formatRupiah(input.amount)} · ${TYPE_LABEL[input.type]}`,
+    `🏷️ ${escapeHtml(input.categoryName ?? "Tanpa kategori")}`,
+    "",
+    "Data sudah dihapus dari dasbor.",
+  ].join("\n");
+}
+
+export const UNDO_EMPTY_MESSAGE =
+  "Tidak ada transaksi yang bisa dibatalkan. /undo hanya membatalkan transaksi terakhir dari Telegram.";

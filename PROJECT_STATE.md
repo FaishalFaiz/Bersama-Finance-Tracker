@@ -11,8 +11,8 @@
 |-------|-------|
 | **Project** | Bersama Finance Tracker |
 | **Started** | 2026-12-12 |
-| **Current Phase** | Fase 1: Fondasi — kode selesai, menunggu 3 langkah manual (schema, auth URL, deploy) |
-| **Current Session** | 3 (Penyelesaian & verifikasi Fase 1) |
+| **Current Phase** | Fase 2: Bot Telegram + Teks — inti selesai, menunggu webhook publik + verifikasi |
+| **Current Session** | 4 (Implementasi Fase 2) |
 | **Last Updated** | 2026-12-13 |
 | **Next Session Target** | Deploy Vercel, verifikasi auth, uji isolasi data 2 user |
 
@@ -37,23 +37,34 @@
 - [x] Auth: login, register, callback, server actions, `src/proxy.ts` guard
 - [x] Landing page custom components (Header, Hero, Problem, Bento, Benefits, Comparison, CTA, Footer)
 - [x] Dashboard placeholder protected + ringkasan bulanan
-- [x] Scripts bot Telegram (`set-webhook`, `delete-webhook`, `webhook-info`) + `test:isolation`
+- [x] Scripts bot Telegram (`set-webhook`, `delete-webhook`, `webhook-info`, `create-link-code`) + `test:isolation`
 - [x] README setup/deploy, `.gitignore` allow `.env.example`
 - [x] `npm run typecheck` & `npm run lint` & `npm run build` lolos
-- [x] Kredensial Supabase diverifikasi live: `createUser` + `signInWithPassword` via API berhasil (akun uji dihapus lagi)
+- [x] Kredensial Supabase diverifikasi live: `createUser` + `signInWithPassword` via API berhasil
 - [x] `supabase/schema.sql` divalidasi di PGlite: 10 tabel, 35 policy, 7 trigger, 11 kategori default, uji RLS A/B lolos
-- [x] Graceful state saat tabel belum ada: `/dashboard` menampilkan panduan setup, bukan error 500
+- [x] Graceful state saat tabel belum ada: `/dashboard` menampilkan panduan setup
 - [x] `(dashboard)/error.tsx` — error boundary dengan tombol "Coba lagi"
 
+### 🤖 Fase 2 — Bot Telegram + Teks (inti selesai)
+- [x] Webhook `/api/telegram` — verifikasi secret `X-Telegram-Bot-Api-Secret-Token`, dedupe `processed_updates`, skema Zod
+- [x] Parser nominal Indonesia: `25rb`, `2jt`, `1,5jt`, `50k`, `Rp 25.000`, dll (`src/lib/parsers/amount.ts`)
+- [x] Parser tanggal WIB: `kemarin`, `tanggal 3`, `5 des`, `05/12` (`src/lib/parsers/date.ts`)
+- [x] Deteksi tipe pemasukan/pengeluaran + hint kategori (`src/lib/parsers/transaction.ts`)
+- [x] Gemini klien + prompt kategorisasi + validasi Zod (`src/lib/gemini/`)
+- [x] Kuota AI harian per user (`usage_counters`, `src/lib/telegram/quota.ts`)
+- [x] Akun Telegram linking via kode 8 karakter (`link_codes`, `src/lib/telegram/accounts.ts`)
+- [x] Buat transaksi pending + dedupe by `source_message_id` (`src/lib/telegram/transactions.ts`)
+- [x] Preview flow: inline keyboard Simpan / Kategori / Tipe / Batal + callback handler (`src/lib/telegram/handle-callback.ts`)
+- [x] `/start KODE`, `/help`, `/undo` (`src/lib/telegram/handle-message.ts`)
+- [x] Script `npm run bot:link -- --email ...` buat kode tautan
+- [x] Uji E2E lengkap (daftar → profil → kategori → link → parse → Gemini → insert → konfirmasi → ringkasan → isolasi RLS → undo → hapus): lolos
+
 ### 🔄 Next Up
-- [ ] Jalankan `supabase/schema.sql` di Supabase Dashboard (SQL Editor) — **belum dijalankan**, REST masih 404 untuk `transactions`
-- [ ] Jalankan `npm run test:isolation` setelah schema ada (verifikasi RLS 2 user)
+- [ ] Jalankan `supabase/schema.sql` di Supabase Dashboard (SQL Editor)
 - [ ] Set Site URL & Redirect URLs di Supabase Auth
+- [ ] Set webhook Telegram ke URL publik (Vercel) via `npm run bot:set-webhook -- --url https://...`
 - [ ] Deploy ke Vercel + env vars
 - [ ] (Opsional) set SMTP untuk email konfirmasi massal
-
-### ⏳ Fase 2+
-Lihat `AGENTS.md` §8.
 
 ---
 

@@ -1,4 +1,4 @@
-import { formatMonthLabel } from "@/lib/utils/format";
+import { fromWib, wibMonthLabel, wibParts } from "@/lib/utils/datetime";
 
 export interface DateRange {
   start: string;
@@ -6,14 +6,15 @@ export interface DateRange {
   label: string;
 }
 
-/** Current calendar month as an ISO range plus a human label ("Desember 2026"). */
+/** Current WIB calendar month as an ISO range plus a human label ("Desember 2026"). */
 export function currentMonthRange(date = new Date()): DateRange {
-  const start = new Date(date.getFullYear(), date.getMonth(), 1);
-  const end = new Date(date.getFullYear(), date.getMonth() + 1, 1);
+  const { year, month } = wibParts(date);
+  const start = fromWib({ year, month, day: 1 });
+  const end = fromWib({ year, month: month + 1, day: 1 });
 
   return {
     start: start.toISOString(),
     end: end.toISOString(),
-    label: formatMonthLabel(start),
+    label: wibMonthLabel(start),
   };
 }
