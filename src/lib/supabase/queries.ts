@@ -1,0 +1,121 @@
+import "server-only";
+
+import { createClient } from "@/lib/supabase/server";
+import type { Budget, Category, Profile, Transaction, Wallet } from "@/types/database";
+
+/**
+ * Every helper here receives an explicit userId and adds it to the query
+ * filter — defence in depth on top of RLS. Never query user tables
+ * without a userId filter outside the service-role bot code.
+ */
+
+export async function getProfile(userId: string): Promise<Profile | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function getCategories(userId: string): Promise<Category[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("categories")
+    .select("*")
+    .eq("user_id", userId)
+    .order("type", { ascending: true })
+    .order("sort_order", { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function getWallets(userId: string): Promise<Wallet[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("wallets")
+    .select("*")
+    .eq("user_id", userId)
+    .order("sort_order", { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function getBudgets(userId: string): Promise<Budget[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("budgets")
+    .select("*")
+    .eq("user_id", userId)
+    .order("period_start", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function getTransactions(
+  userId: string,
+  range?: { start: string; end: string },
+  limit = 50,
+): Promise<Transaction[]> {
+  const supabase = await createClient();
+  let query = supabase
+    .from("transactions")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("status", "confirmed")
+    .order("occurred_at", { ascending: false })
+    .limit(limit);
+
+  if (range) {
+    query = query.gte("occurred_at", range.start).lt("occurred_at", range.end);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return data ?? [];
+}
+
+export interface DashboardSummary {
+  income: number;
+  expense: number;
+  balance: number;
+  incomeCount: number;
+  expenseCount: number;
+}
+
+export async function getMonthlySummary(
+  userId: string,
+  range: { start: string; end: string },
+): Promise<DashboardSummary> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("status", "confirmed")
+    .gte("occurred_at", range.start)
+    .lt("occurred_at", range.end);
+  if (error) throw error;
+
+  const summary: DashboardSummary = {
+    income: 0,
+    expense: 0,
+    balance: 0,
+    incomeCount: 0,
+    expenseCount: 0,
+  };
+
+  for (const row of data ?? []) {
+    if (row.type === "income") {
+      summary.income += Number(row.amount);
+      summary.incomeCount += 1;
+    } else {
+      summary.expense += Number(row.amount);
+      summary.expenseCount += 1;
+    }
+  }
+  summary.balance = summary.income - summary.expense;
+  return summary;
+}

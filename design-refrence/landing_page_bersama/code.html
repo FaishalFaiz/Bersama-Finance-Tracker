@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+
+<html class="light" lang="id"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Bersama — Catat Keuangan Semudah Mengirim Pesan di Telegram</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "inverse-surface": "#27313f",
+            "primary-fixed": "#6ffbbe",
+            "on-background": "#121c2a",
+            "on-tertiary-fixed-variant": "#842225",
+            "outline": "#6c7a71",
+            "tertiary-fixed": "#ffdad7",
+            "outline-variant": "#bbcabf",
+            "surface-container-highest": "#d9e3f6",
+            "on-primary-container": "#00422b",
+            "secondary-fixed-dim": "#68dba9",
+            "on-primary-fixed": "#002113",
+            "surface-container-lowest": "#ffffff",
+            "on-error-container": "#93000a",
+            "surface-tint": "#006c49",
+            "on-secondary-container": "#00714e",
+            "secondary-container": "#82f5c1",
+            "on-tertiary-fixed": "#410005",
+            "inverse-on-surface": "#eaf1ff",
+            "secondary": "#006c4a",
+            "surface-dim": "#d0dbed",
+            "surface": "#f8f9ff",
+            "surface-container": "#e6eeff",
+            "error-container": "#ffdad6",
+            "on-secondary-fixed": "#002114",
+            "secondary-fixed": "#85f8c4",
+            "primary-fixed-dim": "#4edea3",
+            "on-primary": "#ffffff",
+            "on-secondary-fixed-variant": "#005137",
+            "primary-container": "#10b981",
+            "background": "#f8f9ff",
+            "on-primary-fixed-variant": "#005236",
+            "inverse-primary": "#4edea3",
+            "tertiary-container": "#fc7c78",
+            "on-secondary": "#ffffff",
+            "surface-variant": "#d9e3f6",
+            "on-surface-variant": "#3c4a42",
+            "surface-container-high": "#dee9fc",
+            "surface-bright": "#f8f9ff",
+            "surface-container-low": "#eff4ff",
+            "on-tertiary-container": "#711419",
+            "on-surface": "#121c2a",
+            "primary": "#006c49",
+            "tertiary": "#a43a3a",
+            "on-error": "#ffffff",
+            "tertiary-fixed-dim": "#ffb3af",
+            "on-tertiary": "#ffffff",
+            "error": "#ba1a1a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "2rem",
+            "gutter": "1.5rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem",
+            "space-xl": "2.5rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "caption": ["Inter"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "body-lg": ["Inter"],
+            "title-md": ["Plus Jakarta Sans"],
+            "label-lg": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "headline-lg-mobile": ["Plus Jakarta Sans"],
+            "label-md": ["Inter"],
+            "body-md": ["Inter"],
+            "headline-md": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "caption": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      vertical-align: middle;
+    }
+    .ambient-shadow {
+      box-shadow: 0 10px 30px -5px rgba(18, 28, 42, 0.06), 0 4px 12px -2px rgba(18, 28, 42, 0.03);
+    }
+    .floating-shadow {
+      box-shadow: 0 20px 40px -10px rgba(0, 108, 73, 0.12), 0 8px 20px -6px rgba(18, 28, 42, 0.08);
+    }
+    .chat-bubble-user {
+      border-radius: 16px 16px 4px 16px;
+    }
+    .chat-bubble-assistant {
+      border-radius: 4px 16px 16px 16px;
+    }
+    .hero-backdrop {
+      background: radial-gradient(ellipse 80% 60% at 50% 65%, rgba(130, 245, 193, 0.35) 0%, rgba(16, 185, 129, 0.12) 45%, rgba(248, 249, 255, 0) 80%);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body-md text-body-md antialiased selection:bg-secondary-container selection:text-on-secondary-container">
+<!-- 1. TopNavBar -->
+<header class="sticky top-0 z-50 w-full bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant/30">
+<div class="flex justify-between items-center w-full max-w-7xl mx-auto px-6 md:px-8 py-4">
+<!-- Brand Logo -->
+<a class="flex items-center gap-2.5 group" href="#">
+<div class="w-9 h-9 rounded-xl bg-primary-container flex items-center justify-center text-on-primary shadow-sm transition-transform duration-200 group-hover:scale-105">
+<span class="material-symbols-outlined text-[20px]" style='font-variation-settings: "FILL" 1;'>chat_bubble</span>
+</div>
+<span class="font-headline-sm text-headline-sm text-primary font-extrabold tracking-tight">Bersama</span>
+</a>
+<!-- Centered Navigation Links -->
+<nav class="hidden md:flex items-center gap-8">
+<a class="font-label-lg text-label-lg text-on-surface-variant hover:text-primary transition-colors duration-200" href="#masalah">Masalah</a>
+<a class="font-label-lg text-label-lg text-on-surface-variant hover:text-primary transition-colors duration-200" href="#cara-kerja">Cara Kerja</a>
+<a class="font-label-lg text-label-lg text-on-surface-variant hover:text-primary transition-colors duration-200" href="#kelebihan">Kelebihan</a>
+<a class="font-label-lg text-label-lg text-on-surface-variant hover:text-primary transition-colors duration-200" href="#perbandingan">Perbandingan</a>
+</nav>
+<!-- Trailing Primary Action -->
+<div class="flex items-center gap-3">
+<a class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg font-semibold transition-all duration-200 active:scale-95 shadow-sm" href="#mulai">
+<span class="material-symbols-outlined text-[18px]">send</span>
+<span>Mulai Gratis</span>
+</a>
+</div>
+</div>
+</header>
+<main>
+<!-- 2. Hero Section -->
+<section class="relative overflow-hidden pt-12 pb-20 md:pt-20 md:pb-28 hero-backdrop">
+<div class="max-w-7xl mx-auto px-6 md:px-8">
+<!-- Centered Hero Copy -->
+<div class="max-w-3xl mx-auto text-center space-y-6">
+<div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface-container-lowest border border-outline-variant/50 text-on-secondary-container font-label-md text-label-md shadow-sm">
+<span class="w-2 h-2 rounded-full bg-primary-container animate-pulse"></span>
+<span>Asisten Keuangan Pribadi via Telegram</span>
+</div>
+<h1 class="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg text-on-surface tracking-tight md:text-[44px] md:leading-[52px]">
+          Catat Keuangan Semudah Mengirim Pesan di Telegram
+        </h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant max-w-2xl mx-auto">
+          Cukup kirim pesan seperti <span class="font-medium text-on-surface">"makan siang 35 ribu"</span> atau foto struk belanja ke Bot Telegram Bersama. Tanpa buka aplikasi baru, semua otomatis tercatat dan tampil rapi di dasbor web.
+        </p>
+<div class="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
+<a class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg font-semibold transition-all duration-200 active:scale-95 ambient-shadow" href="#mulai">
+<span class="material-symbols-outlined text-[20px]">send</span>
+<span>Mulai Gratis di Telegram</span>
+</a>
+<a class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-surface-container-lowest border border-outline-variant/60 hover:bg-surface-container-low text-on-surface font-label-lg text-label-lg transition-all duration-200 shadow-sm" href="#cara-kerja">
+<span class="material-symbols-outlined text-[20px] text-primary">play_circle</span>
+<span>Lihat Cara Kerja</span>
+</a>
+</div>
+</div>
+<!-- Rich Layered Dashboard & Telegram Preview with Floating Mini-Widgets -->
+<div class="mt-14 md:mt-20 relative max-w-5xl mx-auto">
+<!-- Main Central Dashboard Card -->
+<div class="bg-surface-container-lowest/95 backdrop-blur-md rounded-2xl border border-outline-variant/60 ambient-shadow p-6 md:p-8 relative z-10">
+<!-- Top Bar of Dashboard -->
+<div class="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-outline-variant/30">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-xl bg-primary-container/15 text-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[22px]">account_balance_wallet</span>
+</div>
+<div>
+<p class="font-label-md text-label-md text-on-surface-variant">Dasbor Web Bersama</p>
+<p class="font-title-md text-title-md text-on-surface">Ringkasan Arus Kas • Oktober</p>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/50 text-on-secondary-container font-label-md text-label-md font-semibold">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+                  Sinkronisasi Telegram Aktif
+                </span>
+</div>
+</div>
+<!-- 3-Column Metrics inside Main Card -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6 py-6">
+<div class="p-4 rounded-xl bg-surface-container-low/60 border border-outline-variant/40">
+<p class="font-label-md text-label-md text-on-surface-variant">Sisa Saldo</p>
+<p class="font-headline-md text-headline-md text-on-surface mt-1 tabular-nums">Rp 4.250.000</p>
+<p class="font-caption text-caption text-primary mt-1 flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">trending_up</span>
+                  +12% lebih hemat dari bulan lalu
+                </p>
+</div>
+<div class="p-4 rounded-xl bg-surface-container-low/60 border border-outline-variant/40">
+<p class="font-label-md text-label-md text-on-surface-variant">Total Pengeluaran</p>
+<p class="font-headline-md text-headline-md text-on-surface mt-1 tabular-nums">Rp 1.840.000</p>
+<p class="font-caption text-caption text-on-surface-variant mt-1">
+                  34 transaksi tercatat otomatis
+                </p>
+</div>
+<div class="p-4 rounded-xl bg-surface-container-low/60 border border-outline-variant/40">
+<p class="font-label-md text-label-md text-on-surface-variant">Pemasukan Bulan Ini</p>
+<p class="font-headline-md text-headline-md text-on-surface mt-1 tabular-nums">Rp 6.090.000</p>
+<p class="font-caption text-caption text-primary mt-1 flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+                  Anggaran dalam batas aman
+                </p>
+</div>
+</div>
+<!-- Bottom Telegram Chat Preview Strip -->
+<div class="bg-surface-container-low/50 rounded-xl border border-outline-variant/40 p-4 md:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+<div class="flex items-center gap-3">
+<div class="w-9 h-9 rounded-full bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]">send</span>
+</div>
+<div>
+<p class="font-label-lg text-label-lg text-on-surface font-semibold">Chat Terbaru • @BersamaKeuanganBot</p>
+<p class="font-body-md text-body-md text-on-surface-variant">
+                    "<span class="text-on-surface font-medium">makan siang 35 ribu</span>" → <span class="text-primary font-semibold">Tercatat Rp 35.000</span> (Makan &amp; Minum)
+                  </p>
+</div>
+</div>
+<span class="px-3 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant/50 font-caption text-caption text-on-surface-variant shrink-0">
+                Baru saja • 12:34 WIB
+              </span>
+</div>
+</div>
+<!-- Floating Mini-Widget Left: Rata-rata Pengeluaran Bar Chart -->
+<div class="hidden lg:block absolute -left-8 -bottom-6 z-20 w-60 bg-surface-container-lowest rounded-2xl border border-outline-variant/60 floating-shadow p-4">
+<div class="flex items-center justify-between mb-3">
+<p class="font-label-md text-label-md text-on-surface font-semibold">Rata-rata Pengeluaran</p>
+<span class="material-symbols-outlined text-[16px] text-primary">bar_chart</span>
+</div>
+<div class="flex items-end justify-between gap-2 h-20 pt-2">
+<div class="w-full bg-secondary-container/50 rounded-t-md h-8"></div>
+<div class="w-full bg-secondary-container/70 rounded-t-md h-12"></div>
+<div class="w-full bg-primary-container rounded-t-md h-16"></div>
+<div class="w-full bg-secondary-container/60 rounded-t-md h-10"></div>
+<div class="w-full bg-primary-container/80 rounded-t-md h-14"></div>
+<div class="w-full bg-secondary-container/40 rounded-t-md h-7"></div>
+</div>
+<div class="flex justify-between mt-2 font-caption text-[10px] text-on-surface-variant">
+<span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span>
+</div>
+</div>
+<!-- Floating Mini-Widget Right: Telegram Bubble & Sisa Saldo -->
+<div class="hidden lg:block absolute -right-6 -top-6 z-20 w-64 bg-surface-container-lowest rounded-2xl border border-outline-variant/60 floating-shadow p-4 space-y-2.5">
+<div class="flex items-center justify-between">
+<span class="px-2 py-0.5 rounded-full bg-secondary-container/60 text-on-secondary-container font-caption text-[11px] font-semibold">Telegram Bot</span>
+<span class="font-caption text-caption text-on-surface-variant">12:34</span>
+</div>
+<div class="chat-bubble-user bg-primary-container text-on-primary px-3 py-2 text-xs font-medium ml-auto w-fit">
+              makan siang 35 ribu
+            </div>
+<div class="chat-bubble-assistant bg-surface-container-low border border-outline-variant/40 text-on-surface px-3 py-2 text-xs">
+<span class="text-primary font-semibold">✓ Tercatat Rp 35.000</span><br/>Kategori: Makan &amp; Minum
+            </div>
+</div>
+</div>
+</div>
+</section>
+<!-- 3. Editorial Problem Statement Section (Inspired by bottom-left reference) -->
+<section class="py-20 md:py-28 bg-surface-container-lowest border-y border-outline-variant/30" id="masalah">
+<div class="max-w-7xl mx-auto px-6 md:px-8">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+<!-- Left Column: Editorial Quote + Supporting Points -->
+<div class="lg:col-span-6 space-y-10">
+<div class="space-y-4">
+<span class="inline-block font-label-md text-label-md text-tertiary bg-tertiary-fixed/60 px-3 py-1 rounded-full">Kenapa Sering Gagal Konsisten?</span>
+<h2 class="font-headline-md md:font-headline-lg text-headline-md md:text-headline-lg text-on-surface leading-snug">
+                “Mencatat keuangan seharusnya tidak melelahkan. <span class="text-on-surface-variant font-normal">Kami membantu Anda memantau arus kas dengan tenang, terstruktur, dan otomatis.</span>”
+              </h2>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-outline-variant/30">
+<div class="space-y-2">
+<div class="flex items-center gap-2 text-on-surface font-title-md text-title-md">
+<span class="material-symbols-outlined text-[20px] text-tertiary">apps</span>
+<span>Ribet Buka Aplikasi</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+                  Harus membuka aplikasi khusus, menunggu loading, lalu menekan banyak tombol hanya untuk satu transaksi kopi.
+                </p>
+</div>
+<div class="space-y-2">
+<div class="flex items-center gap-2 text-on-surface font-title-md text-title-md">
+<span class="material-symbols-outlined text-[20px] text-tertiary">receipt</span>
+<span>Struk Menumpuk</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+                  Niatnya dicatat nanti malam di rumah, tapi struk keburu hilang, kusut di dompet, atau tintanya memudar.
+                </p>
+</div>
+</div>
+</div>
+<!-- Right Column: 2 Visual Stat/Preview Cards -->
+<div class="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
+<!-- Stat Card 1: 3-5 Detik -->
+<div class="bg-surface-container-low/60 rounded-2xl border border-outline-variant/50 p-7 flex flex-col justify-between min-h-[240px] ambient-shadow">
+<div class="space-y-2">
+<p class="font-body-md text-body-md text-on-surface-variant">Rata-rata waktu pencatatan transaksi lewat chat Telegram</p>
+</div>
+<div class="pt-8">
+<p class="font-headline-lg text-[44px] leading-none font-extrabold text-on-surface tracking-tight">3–5 Detik</p>
+<p class="font-label-md text-label-md text-primary mt-2 flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">bolt</span>
+                  Tanpa buka aplikasi baru
+                </p>
+</div>
+</div>
+<!-- Stat Card 2: Saldo & Kategori Preview -->
+<div class="bg-gradient-to-br from-secondary-container/40 via-surface-container-lowest to-primary-container/15 rounded-2xl border border-outline-variant/50 p-7 flex flex-col justify-between min-h-[240px] ambient-shadow">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant">Total Saldo</span>
+<span class="px-2.5 py-0.5 rounded-full bg-surface-container-lowest border border-outline-variant/40 font-caption text-caption text-primary font-semibold">IDR</span>
+</div>
+<div class="my-4">
+<p class="font-headline-md text-[28px] font-bold text-on-surface tabular-nums">Rp 4.250.000</p>
+<span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-secondary-container/70 text-on-secondary-container font-caption text-[11px] font-semibold">
+                  +15% lebih hemat bulan ini
+                </span>
+</div>
+<div class="pt-3 border-t border-outline-variant/30 flex items-center justify-between">
+<span class="font-caption text-caption text-on-surface-variant">Kategori Teratas</span>
+<span class="px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant/40 font-label-md text-label-md text-on-surface">Makan &amp; Minum</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- 4. Bento Feature Grid ("Semua Kemudahan dalam Satu Alur", inspired by top-right reference) -->
+<section class="py-20 md:py-28 bg-surface-container-low/40" id="cara-kerja">
+<div class="max-w-7xl mx-auto px-6 md:px-8">
+<div class="max-w-2xl mx-auto text-center mb-14 space-y-3">
+<span class="inline-block font-label-md text-label-md text-primary bg-secondary-container/40 px-3 py-1 rounded-full">Cara Kerja &amp; Fitur</span>
+<h2 class="font-headline-md md:font-headline-lg text-headline-md md:text-headline-lg text-on-surface">Semua Kemudahan dalam Satu Alur</h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant">
+          Dirancang agar mencatat keuangan terasa ringan, cepat, dan bebas stres setiap hari.
+        </p>
+</div>
+<!-- Bento Grid -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+<!-- Bento 1: Catat via Chat Telegram -->
+<div class="bg-surface-container-lowest rounded-2xl border border-outline-variant/50 p-6 ambient-shadow flex flex-col justify-between space-y-6">
+<div class="bg-surface-container-low/70 rounded-xl border border-outline-variant/30 p-4 space-y-2.5">
+<div class="flex justify-end">
+<div class="chat-bubble-user bg-primary-container text-on-primary px-3 py-1.5 text-xs font-medium">
+                  kopi susu 28rb
+                </div>
+</div>
+<div class="flex justify-start">
+<div class="chat-bubble-assistant bg-surface-container-lowest border border-outline-variant/40 text-on-surface px-3 py-1.5 text-xs">
+<span class="text-primary font-semibold">✓ Tercatat Rp 28.000</span> • Minuman
+                </div>
+</div>
+</div>
+<div>
+<h3 class="font-title-md text-title-md text-on-surface mb-1.5">Catat via Chat Telegram</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+                Ketik pesan santai seperti berbicara dengan teman. AI langsung mengenali nominal dan kategorinya.
+              </p>
+</div>
+</div>
+<!-- Bento 2: Baca Foto Struk Otomatis -->
+<div class="bg-surface-container-lowest rounded-2xl border border-outline-variant/50 p-6 ambient-shadow flex flex-col justify-between space-y-6">
+<div class="bg-surface-container-low/70 rounded-xl border border-outline-variant/30 p-4 flex items-center gap-3">
+<div class="w-12 h-14 rounded-lg bg-surface-container-lowest border border-outline-variant/50 flex flex-col items-center justify-center text-primary shrink-0">
+<span class="material-symbols-outlined text-[22px]">receipt_long</span>
+</div>
+<div class="space-y-1 flex-1">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Struk Minimarket</span>
+<span class="px-1.5 py-0.5 rounded bg-secondary-container/60 text-on-secondary-container font-caption text-[10px] font-semibold">AI Scan</span>
+</div>
+<p class="font-caption text-caption text-on-surface-variant">Total: <span class="text-on-surface font-semibold">Rp 84.500</span> • Belanja</p>
+</div>
+</div>
+<div>
+<h3 class="font-title-md text-title-md text-on-surface mb-1.5">Baca Foto Struk Otomatis</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+                Cukup foto struk belanja atau tagihan, sistem mengekstrak total dan rinciannya secara otomatis.
+              </p>
+</div>
+</div>
+<!-- Bento 3: Target Anggaran & Pengingat -->
+<div class="bg-surface-container-lowest rounded-2xl border border-outline-variant/50 p-6 ambient-shadow flex flex-col justify-between space-y-6">
+<div class="bg-surface-container-low/70 rounded-xl border border-outline-variant/30 p-4 space-y-3">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Anggaran Makan</span>
+<span class="font-caption text-caption text-primary font-semibold">65% terpakai</span>
+</div>
+<div class="w-full h-2.5 bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-primary-container rounded-full w-[65%]"></div>
+</div>
+<p class="font-caption text-caption text-on-surface-variant">Sisa Rp 700.000 dari Rp 2.000.000</p>
+</div>
+<div>
+<h3 class="font-title-md text-title-md text-on-surface mb-1.5">Target Anggaran &amp; Pengingat</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+                Pantau batas pengeluaran bulanan Anda dan dapatkan pengingat lembut sebelum anggaran terlewati.
+              </p>
+</div>
+</div>
+<!-- Bento 4: Laporan Bulanan Rapi (Span 3 on lg) -->
+<div class="md:col-span-2 lg:col-span-3 bg-surface-container-lowest rounded-2xl border border-outline-variant/50 p-6 md:p-8 ambient-shadow grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+<div class="md:col-span-5 space-y-2">
+<span class="inline-block font-label-md text-label-md text-primary bg-secondary-container/40 px-2.5 py-1 rounded-full">Dasbor Web</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Laporan Bulanan Rapi</h3>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+                Semua catatan dari Telegram tersusun otomatis menjadi grafik dan ringkasan kategori yang bersih, bebas iklan, dan nyaman dipandang.
+              </p>
+</div>
+<div class="md:col-span-7 bg-surface-container-low/60 rounded-xl border border-outline-variant/40 p-5 flex items-end justify-between gap-3 h-36">
+<div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+<div class="w-full max-w-[36px] bg-secondary-container/60 rounded-t-lg h-[45%]"></div>
+<span class="font-caption text-[11px] text-on-surface-variant">Mei</span>
+</div>
+<div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+<div class="w-full max-w-[36px] bg-secondary-container/80 rounded-t-lg h-[65%]"></div>
+<span class="font-caption text-[11px] text-on-surface-variant">Jun</span>
+</div>
+<div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+<div class="w-full max-w-[36px] bg-primary-container/70 rounded-t-lg h-[55%]"></div>
+<span class="font-caption text-[11px] text-on-surface-variant">Jul</span>
+</div>
+<div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+<div class="w-full max-w-[36px] bg-primary-container rounded-t-lg h-[85%]"></div>
+<span class="font-caption text-[11px] text-on-surface font-semibold">Agu</span>
+</div>
+<div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+<div class="w-full max-w-[36px] bg-secondary-container/70 rounded-t-lg h-[60%]"></div>
+<span class="font-caption text-[11px] text-on-surface-variant">Sep</span>
+</div>
+<div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+<div class="w-full max-w-[36px] bg-primary-container/85 rounded-t-lg h-[72%]"></div>
+<span class="font-caption text-[11px] text-on-surface-variant">Okt</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- 5. Interactive-style Feature Showcase ("Dirancang untuk Ketahanan Finansial", inspired by bottom-right reference) -->
+<section class="py-20 md:py-28 bg-surface-container-lowest border-t border-outline-variant/30" id="kelebihan">
+<div class="max-w-7xl mx-auto px-6 md:px-8">
+<div class="max-w-2xl mx-auto text-center mb-14 space-y-3">
+<span class="inline-block font-label-md text-label-md text-primary bg-secondary-container/40 px-3 py-1 rounded-full">Kelebihan Utama</span>
+<h2 class="font-headline-md md:font-headline-lg text-headline-md md:text-headline-lg text-on-surface">Dirancang untuk Ketahanan Finansial</h2>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+<!-- Left Column: Vertical List of 4 Key Benefits -->
+<div class="lg:col-span-5 space-y-2">
+<div class="p-4 rounded-xl bg-surface-container-low border border-outline-variant/50 flex items-center gap-3 text-on-surface font-title-md text-title-md shadow-sm">
+<span class="text-primary font-bold">→</span>
+<span>Pencatatan Instan di Telegram</span>
+</div>
+<div class="p-4 rounded-xl hover:bg-surface-container-low/50 transition-colors flex items-center gap-3 text-on-surface-variant font-title-md text-title-md">
+<span>Kategorisasi AI Otomatis</span>
+</div>
+<div class="p-4 rounded-xl hover:bg-surface-container-low/50 transition-colors flex items-center gap-3 text-on-surface-variant font-title-md text-title-md">
+<span>Tanpa Instal Aplikasi Baru</span>
+</div>
+<div class="p-4 rounded-xl hover:bg-surface-container-low/50 transition-colors flex items-center gap-3 text-on-surface-variant font-title-md text-title-md">
+<span>Dasbor Web Tenang &amp; Bersih</span>
+</div>
+</div>
+<!-- Right Column: Rich Visual Card Preview -->
+<div class="lg:col-span-7">
+<div class="rounded-2xl bg-gradient-to-br from-secondary-container/35 via-primary-container/15 to-surface-container-low p-6 md:p-10 border border-outline-variant/40">
+<div class="bg-surface-container-lowest/95 backdrop-blur-md rounded-2xl border border-outline-variant/50 ambient-shadow p-6 space-y-5">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-xl bg-primary-container text-on-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[18px]">send</span>
+</div>
+<div>
+<p class="font-title-md text-title-md text-on-surface">Bersama Smart Ledger</p>
+<p class="font-caption text-caption text-on-surface-variant">Terhubung ke @BersamaKeuanganBot</p>
+</div>
+</div>
+<span class="px-2.5 py-1 rounded-full bg-secondary-container/60 text-on-secondary-container font-caption text-caption font-semibold">Aktif</span>
+</div>
+<div class="rounded-xl bg-gradient-to-r from-primary to-primary-container p-5 text-on-primary flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div>
+<p class="font-caption text-caption text-on-primary/80">Saldo Bersih Bulan Ini</p>
+<p class="font-headline-md text-[26px] font-bold tabular-nums mt-0.5">Rp 4.250.000</p>
+</div>
+<div class="text-left sm:text-right">
+<p class="font-caption text-caption text-on-primary/80">Status Anggaran</p>
+<p class="font-label-lg text-label-lg font-semibold">Aman &amp; Terkendali</p>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-3 pt-1">
+<div class="p-3 rounded-xl bg-surface-container-low/70 border border-outline-variant/30">
+<p class="font-caption text-caption text-on-surface-variant">Transaksi Hari Ini</p>
+<p class="font-title-md text-title-md text-on-surface mt-0.5">Rp 63.000</p>
+</div>
+<div class="p-3 rounded-xl bg-surface-container-low/70 border border-outline-variant/30">
+<p class="font-caption text-caption text-on-surface-variant">Waktu Pencatatan</p>
+<p class="font-title-md text-title-md text-primary mt-0.5">3.2 Detik</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- 6. Section Benchmark / Perbandingan -->
+<section class="py-16 md:py-24 bg-surface-container-low/50 border-t border-outline-variant/30" id="perbandingan">
+<div class="max-w-5xl mx-auto px-6 md:px-8">
+<div class="max-w-2xl mx-auto text-center mb-12 space-y-3">
+<h2 class="font-headline-md text-headline-md text-on-surface">Perbandingan Cara Mencatat Keuangan</h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant">
+          Lihat bagaimana Bersama membuat pencatatan harian jauh lebih praktis dibanding cara lama.
+        </p>
+</div>
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/50 ambient-shadow overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-outline-variant/40 bg-surface-container-low/60">
+<th class="py-4 px-6 font-title-md text-title-md text-on-surface">Fitur &amp; Pengalaman</th>
+<th class="py-4 px-6 font-title-md text-title-md text-primary bg-secondary-container/25">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[20px]" style='font-variation-settings: "FILL" 1;'>check_circle</span>
+<span>Bersama (via Telegram)</span>
+</div>
+</th>
+<th class="py-4 px-6 font-title-md text-title-md text-on-surface-variant">Aplikasi Finance Biasa</th>
+<th class="py-4 px-6 font-title-md text-title-md text-on-surface-variant">Spreadsheet Manual</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/30">
+<tr>
+<td class="py-4 px-6 font-label-lg text-label-lg text-on-surface">Waktu pencatatan</td>
+<td class="py-4 px-6 font-body-md text-body-md text-primary font-semibold bg-secondary-container/15">3–5 detik lewat chat</td>
+<td class="py-4 px-6 font-body-md text-body-md text-on-surface-variant">30–60 detik (buka app &amp; isi form)</td>
+<td class="py-4 px-6 font-body-md text-body-md text-on-surface-variant">2–5 menit (buka laptop &amp; ketik)</td>
+</tr>
+<tr>
+<td class="py-4 px-6 font-label-lg text-label-lg text-on-surface">Kemudahan akses</td>
+<td class="py-4 px-6 font-body-md text-body-md text-primary font-semibold bg-secondary-container/15">Langsung di Telegram</td>
+<td class="py-4 px-6 font-body-md text-body-md text-on-surface-variant">Harus instal &amp; buka app baru</td>
+<td class="py-4 px-6 font-body-md text-body-md text-on-surface-variant">Kurang nyaman di layar HP</td>
+</tr>
+<tr>
+<td class="py-4 px-6 font-label-lg text-label-lg text-on-surface">Kategorisasi otomatis</td>
+<td class="py-4 px-6 font-body-md text-body-md text-primary font-semibold bg-secondary-container/15">Otomatis oleh AI</td>
+<td class="py-4 px-6 font-body-md text-body-md text-on-surface-variant">Pilih kategori manual</td>
+<td class="py-4 px-6 font-body-md text-body-md text-on-surface-variant">Ketik &amp; rumus manual</td>
+</tr>
+<tr>
+<td class="py-4 px-6 font-label-lg text-label-lg text-on-surface">Baca struk belanja</td>
+<td class="py-4 px-6 font-body-md text-body-md text-primary font-semibold bg-secondary-container/15">Otomatis dari foto struk</td>
+<td class="py-4 px-6 font-body-md text-body-md text-on-surface-variant">Umumnya berbayar / tidak ada</td>
+<td class="py-4 px-6 font-body-md text-body-md text-on-surface-variant">Tidak tersedia</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</section>
+<!-- 7. Closing CTA -->
+<section class="py-16 md:py-24 bg-background" id="mulai">
+<div class="max-w-4xl mx-auto px-6 md:px-8">
+<div class="bg-surface-container-lowest rounded-2xl border border-outline-variant/50 ambient-shadow p-8 md:p-14 text-center space-y-6">
+<div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary-container/15 text-primary mx-auto">
+<span class="material-symbols-outlined text-[28px]">send</span>
+</div>
+<h2 class="font-headline-md md:font-headline-lg text-headline-md md:text-headline-lg text-on-surface tracking-tight">
+          Siap Mencatat Keuangan Tanpa Stres?
+        </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant max-w-xl mx-auto">
+          Mulai sekarang secara gratis. Cukup sapa Bot Telegram Bersama dan rasakan tenangnya melihat keuangan Anda tertata rapi setiap hari.
+        </p>
+<div class="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
+<a class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg font-semibold transition-all duration-200 active:scale-95 ambient-shadow" href="https://t.me" rel="noopener noreferrer" target="_blank">
+<span class="material-symbols-outlined text-[20px]">send</span>
+<span>Mulai Gratis di Telegram</span>
+</a>
+</div>
+<p class="font-caption text-caption text-on-surface-variant">
+          Gratis untuk penggunaan pribadi • Tidak perlu kartu kredit
+        </p>
+</div>
+</div>
+</section>
+</main>
+<!-- Footer -->
+<footer class="bg-surface-container-low w-full border-t border-outline-variant/30">
+<div class="flex flex-col md:flex-row justify-between items-center w-full max-w-7xl mx-auto px-8 py-6 gap-4">
+<p class="font-body-md text-body-md text-on-surface-variant">
+        © 2025 Bersama. Semua hak dilindungi.
+      </p>
+<div class="flex flex-wrap items-center justify-center gap-6">
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-all duration-200" href="#masalah">Masalah</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-all duration-200" href="#cara-kerja">Cara Kerja</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-all duration-200" href="#kelebihan">Kelebihan</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-all duration-200" href="#perbandingan">Perbandingan</a>
+</div>
+</div>
+</footer>
+</body></html>
