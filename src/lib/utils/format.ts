@@ -22,6 +22,14 @@ export function formatRupiahSigned(value: number) {
   return `${sign}${formatRupiah(value)}`;
 }
 
+/**
+ * Rupiah for balances/sisa that may go negative: keeps the minus sign but
+ * never adds a plus, e.g. -300000 -> "-Rp 300.000".
+ */
+export function formatRupiahBalance(value: number) {
+  return value < 0 ? `-${formatRupiah(value)}` : formatRupiah(value);
+}
+
 /** Compact rupiah for tight spaces, e.g. 1250000 -> "Rp 1,25 jt". */
 export function formatRupiahCompact(value: number) {
   const abs = Math.abs(value);

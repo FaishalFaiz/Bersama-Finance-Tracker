@@ -11,7 +11,7 @@ import {
   Legend,
 } from "recharts";
 import { cn } from "@/lib/utils/cn";
-import { formatRupiah } from "@/lib/utils/format";
+import { formatRupiah, formatRupiahBalance } from "@/lib/utils/format";
 
 export function LaporanClient({
   chartData,
@@ -58,7 +58,7 @@ export function LaporanClient({
             Saldo Bersih
           </p>
           <p className={cn("font-headline-lg text-headline-lg tabular-nums tracking-tight", totalIncome >= totalExpense ? "text-primary" : "text-tertiary")}>
-            {formatRupiah(totalIncome - totalExpense)}
+            {formatRupiahBalance(totalIncome - totalExpense)}
           </p>
         </div>
       </div>
@@ -141,7 +141,7 @@ export function LaporanClient({
                   Saldo akhir bulan
                 </span>
                 <span className={cn("font-label-md text-label-md tabular-nums", totalIncome >= totalExpense ? "text-primary" : "text-tertiary")}>
-                  {formatRupiah(totalIncome - totalExpense)}
+                  {formatRupiahBalance(totalIncome - totalExpense)}
                 </span>
               </div>
             </div>

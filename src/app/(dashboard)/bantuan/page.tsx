@@ -26,7 +26,17 @@ const FAQ = [
   {
     question: "Bagaimana cara mencatat transaksi?",
     answer:
-      "Setelah Telegram terhubung, kirim pesan seperti “kopi 25rb”, “makan siang 35 ribu kemarin”, atau “gaji 8jt”. Bot akan menebak kategori lalu meminta konfirmasi sebelum menyimpan.",
+      "Setelah Telegram terhubung, kirim pesan seperti “kopi 25rb”, “makan siang 35 ribu kemarin”, atau “gaji 8jt”. Transaksi yang jelas langsung disimpan; yang ambigu akan dikonfirmasi dulu lewat tombol.",
+  },
+  {
+    question: "Bagaimana melihat laporan lewat Telegram?",
+    answer:
+      "Ketik /ringkasan untuk ringkasan bulan ini, atau /laporan untuk laporan lengkap (pemasukan, pengeluaran, kategori, dan anggaran). /laporan bulan_lalu atau /laporan 2026-11 untuk periode lain.",
+  },
+  {
+    question: "Bagaimana pindah ke akun Bersama lain?",
+    answer:
+      "Kirim /putus di bot (atau klik Putuskan Telegram di halaman Pengaturan) untuk melepas chat dari akun lama. Lalu masuk ke akun tujuan di web, buat kode tautan baru, dan kirim /start KODE. Satu chat Telegram hanya bisa terhubung ke satu akun pada satu waktu.",
   },
   {
     question: "Bagaimana membatalkan transaksi terakhir?",
@@ -105,7 +115,11 @@ export default function HelpPage() {
             { code: "kopi 25rb", label: "Pengeluaran" },
             { code: "gaji 8jt", label: "Pemasukan" },
             { code: "makan malam 60rb kemarin", label: "Dengan tanggal" },
+            { code: "/ringkasan", label: "Ringkasan bulan ini" },
+            { code: "/laporan", label: "Laporan bulanan" },
+            { code: "/laporan 2026-11", label: "Laporan bulan tertentu" },
             { code: "/undo", label: "Batalkan transaksi terakhir" },
+            { code: "/putus", label: "Putuskan akun Telegram" },
             { code: "/help", label: "Bantuan di bot" },
             { code: "/start KODE", label: "Hubungkan akun" },
           ].map((item) => (

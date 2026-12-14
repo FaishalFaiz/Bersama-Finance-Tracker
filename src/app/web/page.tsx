@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createHash } from "node:crypto";
+import { CopyCode } from "@/components/telegram/copy-code";
+import { Icon } from "@/components/ui/icon";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentUser } from "@/lib/auth";
 
@@ -99,15 +102,22 @@ async function WebLinkContent({
           </div>
 
           {linkedIdentity && (
-            <div className="bg-primary-fixed/50 text-on-primary-fixed-variant border border-primary-fixed/40 rounded-xl p-4 mb-6 flex items-center gap-3">
-              <span className="material-symbols-outlined text-[24px]">check_circle</span>
+            <div className="bg-primary-fixed/50 text-on-primary-fixed-variant border-primary-fixed/40 mb-6 flex items-start gap-3 rounded-xl border p-4">
+              <Icon name="check_circle" className="text-[24px]" />
               <div>
-                <p className="font-label-lg text-label-md text-on-primary font-medium">
+                <p className="font-label-lg text-label-md text-on-primary-fixed-variant font-medium">
                   Sudah Terhubung
                 </p>
                 <p className="font-caption text-caption text-on-primary-fixed-variant">
-                  Telegram:@{linkedIdentity.username ?? linkedIdentity.external_id}
+                  Telegram:@{linkedIdentity.username ?? linkedIdentity.external_id}{" "}
                   sudah ditautkan ke akun ini.
+                </p>
+                <p className="font-caption text-caption text-on-primary-fixed-variant mt-2">
+                  Ingin pindah akun?{" "}
+                  <Link href="/pengaturan" className="font-semibold underline">
+                    Putuskan dari Pengaturan
+                  </Link>{" "}
+                  atau kirim <code>/putus</code> di bot, lalu tautkan ulang.
                 </p>
               </div>
             </div>
@@ -118,29 +128,23 @@ async function WebLinkContent({
               <form action="/web?generate=1" method="get" className="space-y-4">
                 <button
                   type="submit"
-                  className="w-full bg-primary-container font-label-lg text-label-lg text-on-primary hover:bg-primary inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition-colors"
+                  className="bg-primary-container font-label-lg text-label-lg text-on-primary hover:bg-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition-colors"
                 >
-                  <span className="material-symbols-outlined text-[18px]">link</span>
+                  <Icon name="link" className="text-[18px]" />
                   <span>Buat Kode Tautan Baru</span>
                 </button>
               </form>
 
               {linkCode && (
-                <div className="mt-4 bg-surface-container-low border border-outline-variant/40 rounded-xl p-4">
+                <div className="bg-surface-container-low border-outline-variant/40 mt-4 rounded-xl border p-4">
                   <p className="font-caption text-caption text-on-surface-variant mb-3">
                     Kode Anda:
                   </p>
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className="flex-1 bg-surface-container-lowest border border-outline-variant/40 rounded-lg px-3 py-2 font-label-md text-label-md text-on-surface select-all break-all">
+                  <div className="mb-3 flex items-center gap-2">
+                    <span className="bg-surface-container-lowest border-outline-variant/40 font-label-md text-label-md text-on-surface flex-1 rounded-lg border px-3 py-2 break-all select-all">
                       {linkCode}
                     </span>
-                    <button
-                      type="button"
-                      className="px-2 py-1.5 rounded-lg border border-outline-variant/40 text-on-surface-variant hover:bg-surface-container-low transition-colors"
-                      title="Salin kode"
-                    >
-                      <span className="material-symbols-outlined text-[18px]">content_copy</span>
-                    </button>
+                    <CopyCode code={linkCode} />
                   </div>
                   <p className="font-caption text-caption text-on-surface-variant mb-3">
                     Berlaku 15 menit. Satu kode hanya dapat digunakan sekali.
@@ -154,7 +158,7 @@ async function WebLinkContent({
                       <span className="font-medium">@{botUsername}</span>, lalu
                       kirim:
                     </p>
-                    <code className="bg-surface-container-lowest text-on-primary px-2 py-1 rounded font-label-md text-label-md block mt-2">
+                    <code className="bg-surface-container-lowest text-on-primary font-label-md text-label-md mt-2 block rounded px-2 py-1">
                       /start {linkCode}
                     </code>
                     <p className="font-caption text-caption text-on-primary mt-2">
@@ -164,11 +168,22 @@ async function WebLinkContent({
                       href={deepLink ?? ""}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-label-md text-label-md text-on-primary underline"
+                      className="font-label-md text-label-md text-on-primary underline break-all"
                     >
                       {deepLink ?? ""}
                     </a>
                   </div>
+                  <p className="font-caption text-caption text-on-surface-variant mt-3">
+                    Chat Telegram ini masih terhubung ke akun lain? Kirim{" "}
+                    <code className="bg-surface-container-lowest font-label-md text-label-md rounded px-1.5 py-0.5">
+                      /putus
+                    </code>{" "}
+                    di bot, lalu kirim ulang{" "}
+                    <code className="bg-surface-container-lowest font-label-md text-label-md rounded px-1.5 py-0.5">
+                      /start KODE
+                    </code>{" "}
+                    dengan kode di atas.
+                  </p>
                 </div>
               )}
             </>

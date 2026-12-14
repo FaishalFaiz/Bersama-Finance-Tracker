@@ -1,4 +1,10 @@
-import { formatDayLabel, formatRupiah, formatTime } from "@/lib/utils/format";
+import {
+  formatDayLabel,
+  formatRupiah,
+  formatRupiahBalance,
+  formatTime,
+} from "@/lib/utils/format";
+import type { MonthlyReport } from "@/lib/telegram/reports";
 import type { TransactionType } from "@/types/database";
 
 export function escapeHtml(value: string): string {
@@ -82,7 +88,7 @@ export function savedMessage(input: {
     `🏷️ ${escapeHtml(input.categoryName ?? "Tanpa kategori")}`,
     `🗓️ ${formatDayLabel(input.occurredAt)}, ${formatTime(input.occurredAt)} WIB`,
     "",
-    `Saldo bulan ini: <b>${formatRupiah(input.balance)}</b>`,
+    `Saldo bulan ini: <b>${formatRupiahBalance(input.balance)}</b>`,
     "",
     "<i>Ketik /undo untuk membatalkan transaksi terakhir.</i>",
   ].join("\n");
@@ -130,7 +136,7 @@ export function startLinkedMessage(name: string): string {
     "",
     "Transaksi yang jelas langsung saya simpan. Yang ambigu akan saya minta konfirmasi dulu.",
     "",
-    "Perintah: /undo · /help",
+    "Perintah: /ringkasan · /laporan · /undo · /help",
   ].join("\n");
 }
 
@@ -153,7 +159,10 @@ export function helpMessage(botUsername: string): string {
     "<i>Transaksi yang jelas langsung disimpan; yang ambigu akan dikonfirmasi.</i>",
     "",
     "<b>Perintah</b>",
+    "/ringkasan — ringkasan bulan ini",
+    "/laporan [bulan] — laporan bulanan (mis. /laporan 2026-11)",
     "/undo — batalkan transaksi terakhir",
+    "/putus — putuskan akun Telegram ini",
     "/start KODE — hubungkan akun",
     "/help — bantuan ini",
     "",
@@ -184,8 +193,14 @@ export function linkSuccessMessage(name: string): string {
 export const LINK_INVALID_MESSAGE =
   "⚠️ Kode tautan tidak valid atau sudah kedaluwarsa. Buat kode baru dari dasbor web.";
 
-export const LINK_TAKEN_MESSAGE =
-  "⚠️ Akun Telegram ini sudah terhubung ke akun Bersama lain. Putuskan dulu dari pengaturan akun lama.";
+export const LINK_TAKEN_MESSAGE = [
+  "⚠️ Akun Telegram ini masih terhubung ke akun Bersama lain.",
+  "",
+  "Untuk pindah akun:",
+  "1. Kirim /putus untuk memutus koneksi akun lama.",
+  "2. Masuk ke akun tujuan di web, buat kode tautan baru.",
+  "3. Kirim /start KODE di sini.",
+].join("\n");
 
 export function undoSuccessMessage(input: {
   type: TransactionType;
@@ -204,3 +219,88 @@ export function undoSuccessMessage(input: {
 
 export const UNDO_EMPTY_MESSAGE =
   "Tidak ada transaksi yang bisa dibatalkan. /undo hanya membatalkan transaksi terakhir dari Telegram.";
+
+export function unlinkSuccessMessage(previousName: string): string {
+  return [
+    `🔓 Akun Telegram ini sudah diputus dari <b>${escapeHtml(previousName)}</b>.`,
+    "",
+    "Pesan berikutnya tidak lagi dicatat ke akun itu.",
+    "",
+    "Untuk pindah akun:",
+    "1. Masuk ke akun tujuan di web.",
+    "2. Buka <b>Pengaturan → Hubungkan Telegram</b>, buat kode tautan.",
+    "3. Kirim <code>/start KODE</code> di sini.",
+  ].join("\n");
+}
+
+export const UNLINK_EMPTY_MESSAGE =
+  "Akun Telegram ini memang belum terhubung ke akun Bersama mana pun.\n\nKalau ingin menghubungkan, buat kode tautan dari dasbor web lalu kirim <code>/start KODE</code>.";
+
+export const REPORT_USAGE_MESSAGE = [
+  "Format laporan yang bisa dipakai:",
+  "• <code>/laporan</code> — bulan ini",
+  "• <code>/laporan bulan_lalu</code> — bulan sebelumnya",
+  "• <code>/laporan 2026-11</code> — bulan tertentu",
+].join("\n");
+
+export const GENERIC_ERROR_MESSAGE =
+  "⚠️ Maaf, saya gagal memproses permintaan itu. Coba lagi sebentar lagi.";
+
+function reportHeadline(report: MonthlyReport): string[] {
+  return [
+    `💰 Pemasukan: <b>${formatRupiah(report.income)}</b>`,
+    `💸 Pengeluaran: <b>${formatRupiah(report.expense)}</b>`,
+    `🧮 Saldo: <b>${formatRupiahBalance(report.balance)}</b>`,
+    `🧾 ${report.transactionCount} transaksi tercatat`,
+  ];
+}
+
+function categoryLines(
+  categories: MonthlyReport["categories"],
+  limit: number,
+): string[] {
+  if (categories.length === 0) return ["Belum ada pengeluaran bulan ini."];
+
+  return categories.slice(0, limit).map(
+    (category, index) =>
+      `${index + 1}. ${escapeHtml(category.name)} — ${formatRupiah(category.amount)}`,
+  );
+}
+
+export function summaryMessage(report: MonthlyReport): string {
+  return [
+    `📊 <b>Ringkasan ${escapeHtml(report.range.label)}</b>`,
+    "",
+    ...reportHeadline(report),
+    "",
+    "🏷️ <b>Pengeluaran terbesar</b>",
+    ...categoryLines(report.categories, 3),
+  ].join("\n");
+}
+
+export function reportMessage(report: MonthlyReport): string {
+  const lines = [
+    `📈 <b>Laporan ${escapeHtml(report.range.label)}</b>`,
+    "",
+    ...reportHeadline(report),
+    "",
+    "🏷️ <b>Pengeluaran per kategori</b>",
+    ...categoryLines(report.categories, 10),
+  ];
+
+  if (report.budgets.length > 0) {
+    lines.push("", "🎯 <b>Anggaran</b>");
+    for (const budget of report.budgets) {
+      const percent =
+        budget.amount > 0 ? Math.round((budget.spent / budget.amount) * 100) : 0;
+      const flag = budget.spent > budget.amount ? " ⚠️" : "";
+      lines.push(
+        `• ${escapeHtml(budget.name)}: ${formatRupiah(budget.spent)} / ${formatRupiah(budget.amount)} (${percent}%)${flag}`,
+      );
+    }
+  } else {
+    lines.push("", "🎯 Belum ada anggaran untuk bulan ini.");
+  }
+
+  return lines.join("\n");
+}

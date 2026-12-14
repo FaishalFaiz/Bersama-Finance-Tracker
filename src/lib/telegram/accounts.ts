@@ -40,6 +40,46 @@ export async function findLinkedAccount(
 export type LinkResult =
   { status: "ok"; account: LinkedAccount } | { status: "invalid" } | { status: "taken" };
 
+export type UnlinkResult =
+  | { status: "unlinked"; displayName: string }
+  | { status: "none" };
+
+/** Detach the Telegram chat from whichever Bersama account it belongs to. */
+export async function unlinkTelegramAccount(
+  telegramUserId: number,
+): Promise<UnlinkResult> {
+  const supabase = createAdminClient();
+
+  const { data, error } = await supabase
+    .from("identities")
+    .select("id, user_id")
+    .eq("provider", "telegram")
+    .eq("external_id", String(telegramUserId))
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) return { status: "none" };
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("display_name, email")
+    .eq("id", data.user_id)
+    .maybeSingle();
+
+  const { error: deleteError } = await supabase
+    .from("identities")
+    .delete()
+    .eq("id", data.id);
+
+  if (deleteError) throw deleteError;
+
+  return {
+    status: "unlinked",
+    displayName:
+      profile?.display_name ?? profile?.email?.split("@")[0] ?? "akun sebelumnya",
+  };
+}
+
 /** Consume a one-time link code and attach the Telegram identity. */
 export async function linkTelegramAccount(input: {
   code: string;

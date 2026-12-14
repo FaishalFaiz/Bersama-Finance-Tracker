@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils/cn";
 import {
   formatDayLabel,
   formatRupiah,
+  formatRupiahBalance,
   formatRupiahSigned,
   formatTime,
 } from "@/lib/utils/format";
@@ -157,7 +158,9 @@ function BudgetCard({
         />
       </div>
       <p className="font-caption text-caption text-on-surface-variant mt-3">
-        Sisa anggaran {formatRupiah(remaining)} untuk bulan ini.
+        {remaining >= 0
+          ? `Sisa anggaran ${formatRupiahBalance(remaining)} untuk bulan ini.`
+          : `Melebihi anggaran ${formatRupiahBalance(Math.abs(remaining))} bulan ini.`}
       </p>
     </div>
   );
@@ -364,7 +367,7 @@ async function DashboardContent() {
       <section className="grid grid-cols-1 gap-gutter md:grid-cols-3">
         <MetricCard
           label="Saldo Bulan Ini"
-          value={formatRupiah(summary.balance)}
+          value={formatRupiahBalance(summary.balance)}
           caption="Tersisa dari total pemasukan bulan ini"
           badge={range.label}
         />

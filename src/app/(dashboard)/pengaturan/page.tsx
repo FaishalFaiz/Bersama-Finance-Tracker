@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Icon } from "@/components/ui/icon";
 import { SetupRequired } from "@/components/dashboard/setup-required";
+import { TelegramDisconnect } from "@/components/pengaturan/telegram-disconnect";
 import { requireUser } from "@/lib/auth";
 import { isSchemaMissing } from "@/lib/supabase/errors";
 import { getProfile, getTelegramIdentity } from "@/lib/supabase/queries";
@@ -148,15 +149,18 @@ async function SettingsContent() {
                 di dasbor ini.
               </p>
             </div>
-            <a
-              href={telegramUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="bg-primary-container font-label-lg text-label-lg text-on-primary hover:bg-primary inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition-colors"
-            >
-              <Icon name="open_in_new" className="text-[18px]" />
-              <span>Buka Telegram</span>
-            </a>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={telegramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="bg-primary-container font-label-lg text-label-lg text-on-primary hover:bg-primary inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition-colors"
+              >
+                <Icon name="open_in_new" className="text-[18px]" />
+                <span>Buka Telegram</span>
+              </a>
+              <TelegramDisconnect />
+            </div>
           </div>
         ) : (
           <div className="space-y-4">

@@ -2,23 +2,34 @@ import "server-only";
 
 import { categorizeTransaction, matchCategory } from "@/lib/gemini/categorize";
 import { parseTransactionText } from "@/lib/parsers/transaction";
-import { findLinkedAccount, linkTelegramAccount } from "@/lib/telegram/accounts";
+import {
+  findLinkedAccount,
+  linkTelegramAccount,
+  unlinkTelegramAccount,
+} from "@/lib/telegram/accounts";
 import { sendMessage } from "@/lib/telegram/client";
 import { previewKeyboard } from "@/lib/telegram/keyboards";
 import {
   draftMessage,
+  GENERIC_ERROR_MESSAGE,
   helpMessage,
   LINK_INVALID_MESSAGE,
   LINK_TAKEN_MESSAGE,
   linkSuccessMessage,
   notUnderstoodMessage,
+  reportMessage,
+  REPORT_USAGE_MESSAGE,
   savedMessage,
   startLinkedMessage,
+  summaryMessage,
   UNDO_EMPTY_MESSAGE,
   undoSuccessMessage,
+  UNLINK_EMPTY_MESSAGE,
+  unlinkSuccessMessage,
   unlinkedMessage,
 } from "@/lib/telegram/messages";
 import { tryConsumeAiQuota } from "@/lib/telegram/quota";
+import { loadMonthlyReport } from "@/lib/telegram/reports";
 import {
   categoryName,
   createConfirmedTransaction,
@@ -27,6 +38,7 @@ import {
   loadCategoriesForUser,
   monthlySummary,
 } from "@/lib/telegram/transactions";
+import { currentMonthRange, parseMonthArgument } from "@/lib/utils/period";
 import type { TelegramMessage } from "@/lib/telegram/types";
 
 function botUsername(): string {
@@ -162,6 +174,57 @@ async function handleCommand(
 
   if (command === "/help") {
     await sendMessage(message.chat.id, helpMessage(botUsername()));
+    return;
+  }
+
+  if (command === "/putus" || command === "/unlink") {
+    const result = await unlinkTelegramAccount(telegramUserId);
+    await sendMessage(
+      message.chat.id,
+      result.status === "unlinked"
+        ? unlinkSuccessMessage(result.displayName)
+        : UNLINK_EMPTY_MESSAGE,
+    );
+    return;
+  }
+
+  if (command === "/ringkasan") {
+    const account = await findLinkedAccount(telegramUserId);
+    if (!account) {
+      await sendMessage(message.chat.id, unlinkedMessage(botUsername()));
+      return;
+    }
+
+    try {
+      const report = await loadMonthlyReport(account.userId, currentMonthRange());
+      await sendMessage(message.chat.id, summaryMessage(report));
+    } catch (error) {
+      console.error("[telegram] /ringkasan failed", account.userId, error);
+      await sendMessage(message.chat.id, GENERIC_ERROR_MESSAGE);
+    }
+    return;
+  }
+
+  if (command === "/laporan") {
+    const account = await findLinkedAccount(telegramUserId);
+    if (!account) {
+      await sendMessage(message.chat.id, unlinkedMessage(botUsername()));
+      return;
+    }
+
+    const range = parseMonthArgument(argument);
+    if (!range) {
+      await sendMessage(message.chat.id, REPORT_USAGE_MESSAGE);
+      return;
+    }
+
+    try {
+      const report = await loadMonthlyReport(account.userId, range);
+      await sendMessage(message.chat.id, reportMessage(report));
+    } catch (error) {
+      console.error("[telegram] /laporan failed", account.userId, error);
+      await sendMessage(message.chat.id, GENERIC_ERROR_MESSAGE);
+    }
     return;
   }
 

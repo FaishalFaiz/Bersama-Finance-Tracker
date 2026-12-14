@@ -15,7 +15,7 @@ import { NEW_CATEGORY } from "@/lib/constants/categories";
 import { initialFormState } from "@/lib/form-state";
 import { findExpenseCategory, parseBudgetIntent } from "@/lib/parsers/budget";
 import { cn } from "@/lib/utils/cn";
-import { formatRupiah } from "@/lib/utils/format";
+import { formatRupiah, formatRupiahBalance } from "@/lib/utils/format";
 import type { Category } from "@/types/database";
 
 export interface BudgetItem {
@@ -429,7 +429,7 @@ export function BudgetManager({
                     {formatRupiah(item.spent)}
                   </td>
                   <td className="font-label-md text-label-md px-4 py-4 text-right tabular-nums">
-                    {formatRupiah(item.remaining)}
+                    {formatRupiahBalance(item.remaining)}
                   </td>
                   <td className="px-4 py-4 text-right">
                     <span

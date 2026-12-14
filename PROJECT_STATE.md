@@ -11,10 +11,10 @@
 |-------|-------|
 | **Project** | Bersama Finance Tracker |
 | **Started** | 2026-12-12 |
-| **Current Phase** | Fase 3 + Sprint 1–2 selesai (bot fast path, CRUD dompet/kategori/anggaran) |
-| **Current Session** | 7 (Sprint 2: CRUD dompet, kategori, anggaran + anggaran cepat) |
+| **Current Phase** | Fase 3 + Sprint 1–3 selesai (fast path bot, CRUD web, laporan Telegram) |
+| **Current Session** | 8 (Sprint 3: putus/pindah akun Telegram + /ringkasan & /laporan) |
 | **Last Updated** | 2026-12-14 |
-| **Next Session Target** | Sprint 3: unlink/switch Telegram + /ringkasan & /laporan |
+| **Next Session Target** | Fase 4: foto struk (Gemini Vision), limit AI harian, privasi & hapus akun |
 
 ---
 
@@ -94,9 +94,23 @@
 - [x] Uji DB nyata: insert/update/upsert/delete kategori–dompet–anggaran + RLS isolasi → lolos
 - [x] `npm run typecheck` & `npm run lint` & `npm run build` lolos
 
+### 🔗 Sprint 3 — Pindah akun Telegram + laporan di bot (selesai)
+- [x] `unlinkTelegramAccount()` di `src/lib/telegram/accounts.ts` → `{ status: "unlinked", displayName }` / `{ status: "none" }`
+- [x] Perintah bot `/putus` (alias `/unlink`) → lepas chat dari akun lama + langkah pindah akun
+- [x] `LINK_TAKEN_MESSAGE` menjelaskan alur pindah: `/putus` → buat kode baru → `/start KODE`
+- [x] Tombol **Putuskan Telegram** di `/pengaturan` (`src/actions/telegram.ts`, `src/components/pengaturan/telegram-disconnect.tsx`)
+- [x] Halaman `/web`: hint `/putus` bila chat masih menempel di akun lain, tombol **Salin** berfungsi (`src/components/telegram/copy-code.tsx`), ikon pakai komponen `Icon`
+- [x] `/ringkasan` → ringkasan bulan berjalan (pemasukan, pengeluaran, saldo, 3 kategori terbesar)
+- [x] `/laporan [periode]` → laporan lengkap (semua kategori + status anggaran); periode `bulan_lalu`, `kemarin`, `2026-11`
+- [x] `monthRange` + `previousMonthRange` + `parseMonthArgument` di `src/lib/utils/period.ts`
+- [x] `loadMonthlyReport` (`src/lib/telegram/reports.ts`) — hanya transaksi `confirmed`, anggaran bulan berjalan
+- [x] Salinan bantuan diperbarui: `/help`, `/start`, `/bantuan` (FAQ pindah akun + laporan), `/web`
+- [x] `formatRupiahBalance` (`src/lib/utils/format.ts`) — saldo/sisa negatif kini tampil `-Rp …` (dashboard, laporan web, anggaran, pesan bot)
+- [x] Uji DB nyata: user sementara + kategori/transaksi/anggaran → laporan bulan ini (5jt masuk, 70rb keluar, 3 transaksi, anggaran 25%), bulan lalu, transaksi `pending` diabaikan, unlink idempoten, relink ke akun lain berhasil
+- [x] `npm run typecheck` & `npm run lint` & `npm run build` lolos
+
 ### 🔄 Next Up
 - [ ] (Opsional) set SMTP untuk email konfirmasi massal
-- [ ] Sprint 3: putus/ganti akun Telegram (`/putus` + tombol di Pengaturan), `/ringkasan` & `/laporan` di bot
 - [ ] Fase 4: Foto struk + Gemini Vision, daily AI limit, privacy policy, export data, delete account
 
 ---
