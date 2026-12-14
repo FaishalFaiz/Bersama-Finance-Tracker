@@ -266,13 +266,13 @@ Opsional: `FONNTE_TOKEN`, `FONNTE_DEVICE_ID`, SMTP (`SMTP_*`).
 - [ ] Preview flow (pending → inline keyboard → confirmed)
 - [ ] `/undo`
 
-### Fase 3: Dashboard Web + Realtime + Link
-- [ ] Dashboard layout (Sidebar + Main) dari design reference
-- [ ] Metric cards + realtime
-- [ ] Transaction list + filter
-- [ ] Budget progress + donut chart
-- [ ] Magic link `/web`
-- [ ] Link Telegram dari web (`link_code` → deep link)
+### Fase 3: Dashboard Web + Realtime + Link (SELESAI)
+- [x] Dashboard layout (Sidebar + Main) dari design reference
+- [x] Metric cards + realtime
+- [x] Transaction list + filter
+- [x] Budget progress + donut chart
+- [x] Magic link `/web`
+- [x] Link Telegram dari web (`link_code` → deep link)
 
 ### Fase 4: Foto Struk + Protection
 - [ ] Gemini Vision (in-memory, jangan simpan gambar)

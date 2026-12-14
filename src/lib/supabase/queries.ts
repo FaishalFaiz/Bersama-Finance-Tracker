@@ -58,15 +58,16 @@ export async function getTransactions(
   userId: string,
   range?: { start: string; end: string },
   limit = 50,
+  offset = 0,
 ): Promise<Transaction[]> {
   const supabase = await createClient();
   let query = supabase
     .from("transactions")
-    .select("*")
+    .select("*, category:categories(name, type)", { count: "estimated" })
     .eq("user_id", userId)
     .eq("status", "confirmed")
     .order("occurred_at", { ascending: false })
-    .limit(limit);
+    .range(offset, offset + limit - 1);
 
   if (range) {
     query = query.gte("occurred_at", range.start).lt("occurred_at", range.end);
@@ -75,6 +76,30 @@ export async function getTransactions(
   const { data, error } = await query;
   if (error) throw error;
   return data ?? [];
+}
+
+export async function countTransactions(
+  userId: string,
+  range?: { start: string; end: string },
+  type?: "income" | "expense",
+): Promise<number> {
+  const supabase = await createClient();
+  let query = supabase
+    .from("transactions")
+    .select("*", { head: true, count: "exact" })
+    .eq("user_id", userId)
+    .eq("status", "confirmed");
+
+  if (range) {
+    query = query.gte("occurred_at", range.start).lt("occurred_at", range.end);
+  }
+  if (type) {
+    query = query.eq("type", type);
+  }
+
+  const { count, error } = await query;
+  if (error) throw error;
+  return count ?? 0;
 }
 
 export interface DashboardSummary {

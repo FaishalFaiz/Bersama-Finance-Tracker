@@ -11,10 +11,10 @@
 |-------|-------|
 | **Project** | Bersama Finance Tracker |
 | **Started** | 2026-12-12 |
-| **Current Phase** | Fase 2: Bot Telegram + Teks — selesai & diverifikasi vs produksi |
-| **Current Session** | 4 (Verifikasi Fase 2 terhadap Supabase & Telegram live) |
-| **Last Updated** | 2026-12-13 |
-| **Next Session Target** | Deploy Vercel, verifikasi auth, uji isolasi data 2 user |
+| **Current Phase** | Fase 3: Dashboard Web — selesai & build lolos |
+| **Current Session** | 5 (Implementasi Fase 3) |
+| **Last Updated** | 2026-12-14 |
+| **Next Session Target** | Fase 4: Foto struk + Gemini Vision, atau deploy ke produksi |
 
 ---
 
@@ -59,14 +59,21 @@
 - [x] Script `npm run bot:link -- --email ...` buat kode tautan
 - [x] Uji E2E lengkap (daftar → profil → kategori → link → parse → Gemini → insert → konfirmasi → ringkasan → isolasi RLS → undo → hapus): lolos
 
+### 🌐 Fase 3 — Dashboard Web (selesai & build lolos)
+- [x] Sidebar layout (Dasbor, Riwayat, Dompet & Kategori, Laporan, Anggaran, Pengaturan, Bantuan) — `src/components/layout/sidebar.tsx`
+- [x] Dashboard utama — Telegram banner, 3 metric cards, dompet, transaksi terbaru, target anggaran, porsi pengeluaran (`src/app/(dashboard)/dashboard/page.tsx`)
+- [x] Riwayat Transaksi — tabel + filter tipe + pencarian + paginasi (`src/app/(dashboard)/riwayat/page.tsx`, `src/components/dashboard/riwayat-client.tsx`, `src/actions/transactions.ts`)
+- [x] Dompet & Kategori — total saldo, kartu dompet, kategori pengeluaran, anggaran bulanan (`src/app/(dashboard)/dompet/page.tsx`)
+- [x] Anggaran — daftar anggaran per kategori + progress bar + total budget (`src/app/(dashboard)/anggaran/page.tsx`)
+- [x] Laporan & Wawasan — tren pemasukan/pengeluaran (recharts), ringkasan, tips (`src/app/(dashboard)/laporan/page.tsx`, `src/components/dashboard/laporan-client.tsx`)
+- [x] Magic link `/web` — buat kode tautan Telegram, deep link ke bot (`src/app/web/page.tsx`)
+- [x] Server-only modules properly isolated — client components use Server Actions, not direct supabase queries
+- [x] `npm run typecheck` & `npm run lint` & `npm run build` lolos (14 route)
+
 ### 🔄 Next Up
-- [x] Jalankan `supabase/schema.sql` di Supabase Dashboard — **selesai**, REST `transactions` 200 OK
-- [x] Set Site URL & Redirect URLs di Supabase Auth — **selesai**
-- [x] Set webhook Telegram ke URL publik — **selesai**, `https://bersama-bot.vercel.app/api/telegram` aktif
-- [x] Verifikasi webhook live: GET 200, POST /start 200, dedupe berfungsi
-- [x] Verifikasi E2E vs Supabase asli: daftar → profil → kategori → link → parse → Gemini → insert → konfirmasi → isolasi RLS → undo: **semua lolos**
 - [ ] (Opsional) set SMTP untuk email konfirmasi massal
-- [ ] Fase 3: Dashboard web lengkap (riwayat, dompet, anggaran, laporan)
+- [ ] Fase 4: Foto struk + Gemini Vision, daily AI limit, privacy policy, export data, delete account
+- [ ] Fase 5: Merchant rules learning, auto-insight, /ringkasan
 
 ---
 

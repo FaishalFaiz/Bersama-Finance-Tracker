@@ -27,7 +27,7 @@ export async function DashboardHeader() {
     <header className="border-outline-variant/30 bg-surface-container-lowest/90 sticky top-0 z-40 w-full border-b backdrop-blur-md">
       <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-5 py-3.5 md:px-8">
         <div className="flex items-center gap-5">
-          <Brand />
+          <Brand href="/dashboard" />
           <nav className="hidden items-center gap-1 md:flex">
             <Link
               href="/dashboard"
@@ -36,14 +36,20 @@ export async function DashboardHeader() {
               <Icon name="space_dashboard" className="text-[18px]" />
               Dasbor
             </Link>
-            <span className="font-label-lg text-label-lg text-on-surface-variant/60 inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg px-3 py-2">
+            <Link
+              href="/riwayat"
+              className="font-label-lg text-label-lg text-on-surface-variant/60 inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg px-3 py-2"
+            >
               <Icon name="history" className="text-[18px]" />
               Riwayat
-            </span>
-            <span className="font-label-lg text-label-lg text-on-surface-variant/60 inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg px-3 py-2">
+            </Link>
+            <Link
+              href="/dompet"
+              className="font-label-lg text-label-lg text-on-surface-variant/60 inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg px-3 py-2"
+            >
               <Icon name="account_balance_wallet" className="text-[18px]" />
               Dompet
-            </span>
+            </Link>
           </nav>
         </div>
 
