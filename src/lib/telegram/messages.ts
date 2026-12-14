@@ -103,14 +103,18 @@ export function categoryPickerMessage(current: string | null): string {
 }
 
 export function unlinkedMessage(botUsername: string): string {
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+  const webHint = appUrl ? ` di ${appUrl}/web` : " di dasbor web Bersama";
+
   return [
     "👋 Halo! Akun Telegram ini belum terhubung ke Bersama.",
     "",
     "Cara menghubungkan:",
-    "1. Masuk ke dasbor web Bersama.",
-    "2. Buka menu <b>Pengaturan → Hubungkan Telegram</b>.",
+    `1. Masuk ke dasbor web${webHint}.`,
+    "2. Buka <b>Pengaturan → Hubungkan Telegram</b>, lalu klik <b>Buat Kode Tautan</b>.",
     "3. Salin kode 8 karakter, lalu kirim: <code>/start KODE</code>",
     "",
+    "Kode dibuat dari web (bukan dari bot) supaya akun Anda aman.",
     `Bot: @${escapeHtml(botUsername)}`,
   ].join("\n");
 }

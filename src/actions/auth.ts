@@ -44,6 +44,11 @@ function safeNext(value: FormDataEntryValue | null) {
 }
 
 async function appOrigin() {
+  // Prefer the configured public URL so confirmation links never point at a
+  // protected preview deployment (Vercel Authentication) or a local host.
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "");
+  if (configured) return configured;
+
   const headerStore = await headers();
   const origin = headerStore.get("origin");
   if (origin) return origin;
@@ -52,7 +57,7 @@ async function appOrigin() {
   const proto = headerStore.get("x-forwarded-proto") ?? "http";
   if (host) return `${proto}://${host}`;
 
-  return process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  return "http://localhost:3000";
 }
 
 function friendlyError(message: string) {

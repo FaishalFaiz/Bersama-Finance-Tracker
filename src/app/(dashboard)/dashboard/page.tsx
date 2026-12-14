@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { SetupRequired } from "@/components/dashboard/setup-required";
 import { requireUser } from "@/lib/auth";
@@ -8,6 +9,7 @@ import {
   getCategories,
   getMonthlySummary,
   getProfile,
+  getTelegramIdentity,
   getTransactions,
   getWallets,
 } from "@/lib/supabase/queries";
@@ -272,6 +274,7 @@ async function DashboardContent() {
       getCategories(user.id),
       getTransactions(user.id, range, 50),
       getMonthlySummary(user.id, range),
+      getTelegramIdentity(user.id),
     ]);
   } catch (error) {
     if (isSchemaMissing(error as { code?: string; message?: string })) {
@@ -280,7 +283,8 @@ async function DashboardContent() {
     throw error;
   }
 
-  const [profile, wallets, categories, transactions, summary] = data;
+  const [profile, wallets, categories, transactions, summary, telegramIdentity] =
+    data;
 
   const name = profile?.display_name ?? user.email?.split("@")[0] ?? "Sahabat";
   const botHandle = process.env.TELEGRAM_BOT_USERNAME ?? "BersamaFinanceBot";
@@ -312,28 +316,48 @@ async function DashboardContent() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-title-md text-title-md text-on-surface">
-                Terhubung dengan Telegram
+                {telegramIdentity
+                  ? "Terhubung dengan Telegram"
+                  : "Hubungkan Telegram"}
               </h1>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-fixed/50 px-2.5 py-0.5 font-label-md text-label-md text-on-primary-fixed-variant">
-                <span className="h-1.5 w-1.5 rounded-full bg-primary-container" />
-                Aktif
-              </span>
+              {telegramIdentity ? (
+                <span className="bg-primary-fixed/50 font-label-md text-label-md text-on-primary-fixed-variant inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5">
+                  <span className="bg-primary-container h-1.5 w-1.5 rounded-full" />
+                  Aktif
+                </span>
+              ) : (
+                <span className="bg-tertiary-fixed/60 font-label-md text-label-md text-tertiary inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5">
+                  <span className="bg-tertiary h-1.5 w-1.5 rounded-full" />
+                  Belum terhubung
+                </span>
+              )}
             </div>
             <p className="font-body-md text-body-md text-on-surface-variant mt-0.5">
-              Kirim pesan atau foto struk kapan saja untuk mencatat otomatis ke
-              dasbor ini.
+              {telegramIdentity
+                ? "Kirim pesan atau foto struk kapan saja untuk mencatat otomatis ke dasbor ini."
+                : "Buat kode tautan di dasbor, lalu kirim /start KODE ke bot Telegram."}
             </p>
           </div>
         </div>
-        <a
-          href={telegramUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary-container px-4 py-2.5 font-label-lg text-label-lg text-on-primary hover:bg-primary transition-all duration-200 active:scale-95"
-        >
-          <span>Buka Telegram</span>
-          <Icon name="open_in_new" className="text-[18px]" />
-        </a>
+        {telegramIdentity ? (
+          <a
+            href={telegramUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary-container px-4 py-2.5 font-label-lg text-label-lg text-on-primary hover:bg-primary transition-all duration-200 active:scale-95"
+          >
+            <span>Buka Telegram</span>
+            <Icon name="open_in_new" className="text-[18px]" />
+          </a>
+        ) : (
+          <Link
+            href="/web?generate=1"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary-container px-4 py-2.5 font-label-lg text-label-lg text-on-primary hover:bg-primary transition-all duration-200 active:scale-95"
+          >
+            <span>Buat Kode Tautan</span>
+            <Icon name="link" className="text-[18px]" />
+          </Link>
+        )}
       </section>
 
       {/* Top Metric Cards */}

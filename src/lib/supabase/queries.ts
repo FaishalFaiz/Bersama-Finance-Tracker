@@ -1,7 +1,14 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
-import type { Budget, Category, Profile, Transaction, Wallet } from "@/types/database";
+import type {
+  Budget,
+  Category,
+  Identity,
+  Profile,
+  Transaction,
+  Wallet,
+} from "@/types/database";
 
 /**
  * Every helper here receives an explicit userId and adds it to the query
@@ -15,6 +22,20 @@ export async function getProfile(userId: string): Promise<Profile | null> {
     .from("profiles")
     .select("*")
     .eq("id", userId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function getTelegramIdentity(
+  userId: string,
+): Promise<Identity | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("identities")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("provider", "telegram")
     .maybeSingle();
   if (error) throw error;
   return data;

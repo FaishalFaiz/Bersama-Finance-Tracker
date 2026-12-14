@@ -67,8 +67,11 @@
 - [x] Anggaran — daftar anggaran per kategori + progress bar + total budget (`src/app/(dashboard)/anggaran/page.tsx`)
 - [x] Laporan & Wawasan — tren pemasukan/pengeluaran (recharts), ringkasan, tips (`src/app/(dashboard)/laporan/page.tsx`, `src/components/dashboard/laporan-client.tsx`)
 - [x] Magic link `/web` — buat kode tautan Telegram, deep link ke bot (`src/app/web/page.tsx`)
+- [x] Halaman `/pengaturan` (profil + koneksi Telegram) & `/bantuan` (panduan + FAQ) — sebelumnya link sidebar 404
+- [x] Banner dashboard sadar status koneksi Telegram (belum terhubung → tombol Buat Kode Tautan)
+- [x] Pesan bot `/start` menyertakan URL `/web`; email konfirmasi memakai `NEXT_PUBLIC_APP_URL` (bukan origin preview Vercel)
 - [x] Server-only modules properly isolated — client components use Server Actions, not direct supabase queries
-- [x] `npm run typecheck` & `npm run lint` & `npm run build` lolos (14 route)
+- [x] `npm run typecheck` & `npm run lint` & `npm run build` lolos (16 route)
 
 ### 🔄 Next Up
 - [ ] (Opsional) set SMTP untuk email konfirmasi massal
