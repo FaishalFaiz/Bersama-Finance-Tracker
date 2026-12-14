@@ -173,12 +173,19 @@ export function helpMessage(botUsername: string): string {
     "Kirim foto bon belanja → saya baca total + kategorinya.",
     "<i>Foto hanya diproses di memori dan tidak disimpan.</i>",
     "",
+    "<b>Pertanyaan AI</b>",
+    "Tanyakan secara natural bahasa Indonesia, misalnya:",
+    "• \"laporan bulan ini\"",
+    "• \"anggaran saya yang terbesar\"",
+    "• \"saldo saya berapa\"",
+    "• \"kategori pengeluaran terbesar\"",
+    "• \"dompet apa saja\"",
+    "",
     "<b>Perintah</b>",
     "/ringkasan — ringkasan bulan ini",
     "/laporan [bulan] — laporan bulanan (mis. /laporan 2026-11)",
     "/undo — batalkan transaksi terakhir",
     "/putus — putuskan akun Telegram ini",
-    "/start KODE — hubungkan akun",
     "/help — bantuan ini",
     "",
     `Bot: @${escapeHtml(botUsername)}`,
@@ -313,7 +320,7 @@ function categoryLines(
 }
 
 export function summaryMessage(report: MonthlyReport): string {
-  return [
+  const lines = [
     `📊 <b>Ringkasan ${escapeHtml(report.range.label)}</b>`,
     "",
     ...reportHeadline(report),
@@ -321,6 +328,11 @@ export function summaryMessage(report: MonthlyReport): string {
     "🏷️ <b>Pengeluaran terbesar</b>",
     ...categoryLines(report.categories, 3),
   ].join("\n");
+
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+  const webLink = appUrl ? `📊 <a href="${appUrl}/dashboard">Lihat di dasbor web</a>` : "";
+
+  return `${lines}\n${webLink}`;
 }
 
 export function reportMessage(report: MonthlyReport): string {
@@ -347,5 +359,8 @@ export function reportMessage(report: MonthlyReport): string {
     lines.push("", "🎯 Belum ada anggaran untuk bulan ini.");
   }
 
-  return lines.join("\n");
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+  const webLink = appUrl ? `🔗 <a href="${appUrl}/laporan">Laporan lengkap di web</a>` : "";
+
+  return `${lines.join("\n")}\n${webLink}`;
 }

@@ -3,11 +3,7 @@ import "server-only";
 import { categorizeTransaction, matchCategory } from "@/lib/gemini/categorize";
 import { extractReceipt } from "@/lib/gemini/vision";
 import { parseTransactionText } from "@/lib/parsers/transaction";
-import {
-  findLinkedAccount,
-  linkTelegramAccount,
-  unlinkTelegramAccount,
-} from "@/lib/telegram/accounts";
+import { findLinkedAccount, linkTelegramAccount, unlinkTelegramAccount } from "@/lib/telegram/accounts";
 import { sendMessage } from "@/lib/telegram/client";
 import { previewKeyboard } from "@/lib/telegram/keyboards";
 import {
@@ -160,7 +156,7 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
       type: transaction.type,
       amount: Number(transaction.amount),
       categoryName: outcome.categoryName,
-      merchant: transaction.merchant,
+      merchant: outcome.merchant as string | null,
       description: transaction.description,
       occurredAt: new Date(transaction.occurred_at),
       confidence: outcome.confidence,
@@ -219,12 +215,45 @@ async function handlePhotoMessage(
     return;
   }
 
+  // Auto-confirm jika confidence cukup tinggi (>= 0.8)
+  if (receipt.confidence >= 0.8) {
+    const transaction = await createConfirmedTransaction({
+      userId: account.userId,
+      type: receipt.type,
+      amount: receipt.amount,
+      categoryId: receipt.categoryId,
+      merchant: receipt.merchant,
+      description: message.caption?.trim().slice(0, 120) || "Foto struk",
+      occurredAt: receipt.occurredAt,
+      rawInput: message.caption?.trim() || "[foto struk]",
+      chatId,
+      messageId: message.message_id,
+      aiConfidence: receipt.confidence,
+      source: "photo",
+    });
+
+    await sendMessage(
+      chatId,
+      savedMessage({
+        type: transaction.type,
+        amount: Number(transaction.amount),
+        categoryName: receipt.categoryName,
+        merchant: receipt.merchant,
+        description: transaction.description,
+        occurredAt: new Date(transaction.occurred_at),
+        balance: (await monthlySummary(account.userId)).balance,
+      }),
+    );
+    return;
+  }
+
+  // Di bawah ambang bawah → pending + preview keyboard (lalu konfirmasi)
   const transaction = await createPendingTransaction({
     userId: account.userId,
     type: receipt.type,
     amount: receipt.amount,
     categoryId: receipt.categoryId,
-    merchant: receipt.merchant,
+    merchant: receipt.merchant as string | null,
     description: message.caption?.trim().slice(0, 120) || "Foto struk",
     occurredAt: receipt.occurredAt,
     rawInput: message.caption?.trim() || "[foto struk]",
@@ -240,7 +269,7 @@ async function handlePhotoMessage(
       type: transaction.type,
       amount: Number(transaction.amount),
       categoryName: receipt.categoryName,
-      merchant: receipt.merchant,
+      merchant: receipt.merchant as string | null,
       description: transaction.description,
       occurredAt: new Date(transaction.occurred_at),
       confidence: receipt.confidence,

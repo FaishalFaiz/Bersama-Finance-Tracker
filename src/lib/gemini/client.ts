@@ -2,20 +2,90 @@ import "server-only";
 
 import { GoogleGenAI } from "@google/genai";
 
-let cached: GoogleGenAI | null = null;
+let cachedClients: GoogleGenAI[] | null = null;
+let currentKeyIndex = 0;
 
-/** Lazily create one Gemini client per server instance. */
-export function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured");
+/**
+ * Parse API keys from env. Supports:
+ * - GEMINI_API_KEYS (comma-separated, preferred)
+ * - GEMINI_API_KEY (single key, backward compatible)
+ */
+function getApiKeys(): string[] {
+  const multi = process.env.GEMINI_API_KEYS;
+  if (multi) {
+    return multi.split(",").map((k) => k.trim()).filter(Boolean);
   }
-  cached ??= new GoogleGenAI({ apiKey });
-  return cached;
+  const single = process.env.GEMINI_API_KEY;
+  if (single) return [single];
+  return [];
+}
+
+/** Get all Gemini clients (lazy init). */
+function getAllClients(): GoogleGenAI[] {
+  if (cachedClients) return cachedClients;
+
+  const keys = getApiKeys();
+  if (keys.length === 0) {
+    throw new Error("GEMINI_API_KEY or GEMINI_API_KEYS is not configured");
+  }
+
+  cachedClients = keys.map((key) => new GoogleGenAI({ apiKey: key }));
+  return cachedClients;
+}
+
+/**
+ * Get a Gemini client with automatic fallback.
+ * Rotates to next key on 429 (quota exceeded) or other retryable errors.
+ */
+export function getGeminiClient(): GoogleGenAI {
+  const clients = getAllClients();
+  return clients[currentKeyIndex % clients.length];
+}
+
+/**
+ * Call a Gemini operation with automatic fallback across API keys.
+ * Tries each key until one succeeds or all exhausted.
+ */
+export async function withGeminiFallback<T>(
+  operation: (client: GoogleGenAI) => Promise<T>,
+): Promise<T> {
+  const clients = getAllClients();
+  let lastError: Error | null = null;
+
+  for (let i = 0; i < clients.length; i++) {
+    const client = clients[(currentKeyIndex + i) % clients.length];
+    try {
+      const result = await operation(client);
+      // Success: rotate to this key for next call
+      currentKeyIndex = (currentKeyIndex + i) % clients.length;
+      return result;
+    } catch (error) {
+      lastError = error as Error;
+      const msg = (error as Error).message?.toLowerCase() ?? "";
+      // Rotate on quota exceeded (429) or resource exhausted
+      if (
+        msg.includes("429") ||
+        msg.includes("quota") ||
+        msg.includes("resource exhausted") ||
+        msg.includes("rate limit")
+      ) {
+        continue; // try next key
+      }
+      // Non-retryable error: throw immediately
+      throw error;
+    }
+  }
+
+  // All keys exhausted
+  throw lastError ?? new Error("All Gemini API keys exhausted");
 }
 
 export function getGeminiModel(): string {
   return process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+}
+
+export function getChatModel(): string {
+  return process.env.GEMINI_CHAT_MODEL || "gemini-1.5-flash";
 }
 
 /** Daily AI request budget per user (env override friendly). */
