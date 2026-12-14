@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { signOutAction } from "@/actions/auth";
 import { Icon } from "@/components/ui/icon";
 
 interface NavItem {
@@ -27,7 +28,7 @@ const SECONDARY_NAV: NavItem[] = [
   { href: "/bantuan", label: "Bantuan", icon: "help" },
 ];
 
-export function Sidebar({ userName }: { userName?: string }) {
+export function Sidebar() {
   const pathname = usePathname();
 
   return (
@@ -110,6 +111,15 @@ export function Sidebar({ userName }: { userName?: string }) {
             </Link>
           );
         })}
+        <form action={signOutAction} className="mt-1">
+          <button
+            type="submit"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-label-lg text-label-lg text-on-surface-variant transition-all duration-200 hover:bg-error-container/40 hover:text-error active:scale-95"
+          >
+            <span className="material-symbols-outlined text-[22px]">logout</span>
+            <span>Keluar</span>
+          </button>
+        </form>
       </div>
     </aside>
   );

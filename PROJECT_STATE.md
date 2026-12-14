@@ -70,6 +70,7 @@
 - [x] Halaman `/pengaturan` (profil + koneksi Telegram) & `/bantuan` (panduan + FAQ) — sebelumnya link sidebar 404
 - [x] Banner dashboard sadar status koneksi Telegram (belum terhubung → tombol Buat Kode Tautan)
 - [x] Pesan bot `/start` menyertakan URL `/web`; email konfirmasi memakai `NEXT_PUBLIC_APP_URL` (bukan origin preview Vercel)
+- [x] Layout dasbor diperbaiki: `flex h-dvh` (sidebar kiri + main scroll), top bar dihapus sesuai design reference; tombol Keluar dipindah ke footer sidebar
 - [x] Server-only modules properly isolated — client components use Server Actions, not direct supabase queries
 - [x] `npm run typecheck` & `npm run lint` & `npm run build` lolos (16 route)
 

@@ -1,9 +1,4 @@
-import { Suspense } from "react";
 import { Sidebar } from "@/components/layout/sidebar";
-import {
-  DashboardHeader,
-  DashboardHeaderSkeleton,
-} from "@/components/layout/dashboard-header";
 
 export default function DashboardLayout({
   children,
@@ -11,14 +6,11 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-surface min-h-dvh">
-      <Sidebar userName={undefined} />
-      <div className="flex-1 flex flex-col h-full overflow-hidden">
-        <Suspense fallback={<DashboardHeaderSkeleton />}>
-          <DashboardHeader />
-        </Suspense>
-        <main className="flex-1 overflow-y-auto custom-scroll p-4 lg:p-8">
-          <div className="max-w-[1200px] w-full mx-auto flex flex-col gap-gutter">
+    <div className="bg-surface flex h-dvh w-full overflow-hidden">
+      <Sidebar />
+      <div className="flex h-full flex-1 flex-col overflow-hidden">
+        <main className="custom-scroll flex-1 overflow-y-auto p-4 lg:p-8">
+          <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-gutter">
             {children}
           </div>
         </main>
