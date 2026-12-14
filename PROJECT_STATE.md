@@ -11,10 +11,10 @@
 |-------|-------|
 | **Project** | Bersama Finance Tracker |
 | **Started** | 2026-12-12 |
-| **Current Phase** | Fase 3 selesai + Sprint 1 bot (fast path, latency) |
-| **Current Session** | 6 (Sprint 1: auto-confirm transaksi sederhana) |
+| **Current Phase** | Fase 3 + Sprint 1–2 selesai (bot fast path, CRUD dompet/kategori/anggaran) |
+| **Current Session** | 7 (Sprint 2: CRUD dompet, kategori, anggaran + anggaran cepat) |
 | **Last Updated** | 2026-12-14 |
-| **Next Session Target** | Sprint 2: CRUD kategori/dompet/anggaran di web |
+| **Next Session Target** | Sprint 3: unlink/switch Telegram + /ringkasan & /laporan |
 
 ---
 
@@ -83,10 +83,21 @@
 - [x] Gemini client sudah singleton (`cached` instance) — tidak ada handshake berulang
 - [x] `npm run typecheck` & `npm run lint` & `npm run build` lolos
 
+### 🧩 Sprint 2 — CRUD Dompet, Kategori, Anggaran (selesai)
+- [x] Server Actions: `src/actions/categories.ts`, `wallets.ts`, `budgets.ts` (Zod + RLS `user_id` filter + `revalidatePath`)
+- [x] UI modal reusable: `src/components/ui/modal.tsx`, `confirm-delete-modal.tsx`
+- [x] Dompet: tambah/edit/hapus, saldo menerima format `2jt` / `2.000.000` (`WalletManager`)
+- [x] Kategori: tambah/edit/hapus, tipe pemasukan/pengeluaran, ikon otomatis (`CategoryManager`)
+- [x] Anggaran: tambah/edit/hapus per bulan, upsert `(user_id, category_id, period_start)` (`BudgetManager`)
+- [x] Anggaran cepat: “masukin 2 juta buat persiapan nikah” → parse nominal + label (`src/lib/parsers/budget.ts`), cocokkan kategori, jika belum ada tawarkan buat kategori + anggaran sekaligus
+- [x] `/anggaran` hanya menampilkan periode bulan berjalan; label periode WIB
+- [x] Uji DB nyata: insert/update/upsert/delete kategori–dompet–anggaran + RLS isolasi → lolos
+- [x] `npm run typecheck` & `npm run lint` & `npm run build` lolos
+
 ### 🔄 Next Up
 - [ ] (Opsional) set SMTP untuk email konfirmasi massal
+- [ ] Sprint 3: putus/ganti akun Telegram (`/putus` + tombol di Pengaturan), `/ringkasan` & `/laporan` di bot
 - [ ] Fase 4: Foto struk + Gemini Vision, daily AI limit, privacy policy, export data, delete account
-- [ ] Fase 5: Merchant rules learning, auto-insight, /ringkasan
 
 ---
 

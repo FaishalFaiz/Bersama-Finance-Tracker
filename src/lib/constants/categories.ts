@@ -23,3 +23,6 @@ export const TYPE_LABEL: Record<TransactionType, string> = {
   income: "Pemasukan",
   expense: "Pengeluaran",
 };
+
+/** Sentinel value for "create a new category" in budget forms. */
+export const NEW_CATEGORY = "__new__";
