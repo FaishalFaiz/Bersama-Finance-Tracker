@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Icon } from "@/components/ui/icon";
 import { SetupRequired } from "@/components/dashboard/setup-required";
+import { DeleteAccountButton } from "@/components/pengaturan/delete-account-button";
 import { TelegramDisconnect } from "@/components/pengaturan/telegram-disconnect";
 import { requireUser } from "@/lib/auth";
 import { isSchemaMissing } from "@/lib/supabase/errors";
@@ -195,6 +196,44 @@ async function SettingsContent() {
             </p>
           </div>
         )}
+      </section>
+
+      {/* Data & Privasi */}
+      <section className="ambient-shadow border-outline-variant/50 bg-surface-container-lowest rounded-xl border p-6">
+        <div className="mb-5 flex items-center gap-3">
+          <span className="bg-primary-fixed/50 text-primary flex h-10 w-10 items-center justify-center rounded-xl">
+            <Icon name="shield" filled className="text-[22px]" />
+          </span>
+          <div>
+            <h2 className="font-title-md text-title-md text-on-surface">
+              Data & Privasi
+            </h2>
+            <p className="font-caption text-caption text-on-surface-variant">
+              Unduh atau hapus seluruh data akun Anda.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="/api/export"
+            download
+            className="border-outline-variant/60 bg-surface-container-lowest font-label-lg text-label-lg text-on-surface hover:bg-surface-container-low inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 font-semibold transition-colors"
+          >
+            <Icon name="download" className="text-[18px]" />
+            <span>Unduh Data (JSON)</span>
+          </a>
+          <DeleteAccountButton />
+        </div>
+
+        <p className="font-caption text-caption text-on-surface-variant mt-4">
+          Ekspor berisi profil, kategori, dompet, transaksi, anggaran, dan
+          tautan kanal Anda. Foto struk tidak pernah disimpan.{" "}
+          <Link href="/privasi" className="text-primary font-semibold hover:underline">
+            Baca kebijakan privasi
+          </Link>
+          .
+        </p>
       </section>
     </div>
   );

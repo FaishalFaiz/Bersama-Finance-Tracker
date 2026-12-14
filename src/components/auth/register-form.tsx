@@ -91,8 +91,15 @@ export function RegisterForm() {
               required
             />
             <span>
-              Saya setuju data transaksi diproses untuk menampilkan ringkasan keuangan
-              saya.
+              Saya setuju data transaksi diproses untuk menampilkan ringkasan
+              keuangan saya, sesuai{" "}
+              <Link
+                href="/privasi"
+                className="text-primary font-semibold hover:underline"
+              >
+                Kebijakan Privasi
+              </Link>
+              .
             </span>
           </label>
           {errors.consent && (

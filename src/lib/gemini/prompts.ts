@@ -43,3 +43,59 @@ export function buildCategorizerPrompt(input: {
     .filter((line): line is string => line !== null)
     .join("\n");
 }
+
+/** Prompts and response schema for reading receipt photos. */
+
+export const RECEIPT_SYSTEM_PROMPT = `Kamu membaca foto struk/bon belanja dari Indonesia.
+Tugasmu: ambil total yang benar-benar dibayar, nama toko, tanggal, dan pilih SATU kategori
+paling tepat dari daftar kategori pengguna.
+
+Aturan:
+- "total" adalah grand total setelah diskon/pajak/service, BUKAN subtotal dan bukan nominal item.
+- Angka rupiah saja tanpa titik/koma/simbol (contoh: 47500).
+- "date" format YYYY-MM-DD. Jika tanggal tidak terbaca, kirim string kosong "".
+- Pilih nama kategori PERSIS seperti daftar. Kalau tidak ada yang cocok, pilih "Lainnya" (pengeluaran).
+- "merchant" adalah nama toko/resto di struk; kosongkan jika tidak terbaca.
+- "type" hampir selalu "expense". Gunakan "income" hanya untuk bukti transfer masuk.
+- "confidence" 0..1. Gunakan < 0.5 bila foto buram atau total tidak jelas.
+- Jangan mengarang isi struk. Jangan menambahkan penjelasan.`;
+
+export const RECEIPT_RESPONSE_SCHEMA = {
+  type: "object",
+  properties: {
+    type: { type: "string", enum: ["income", "expense"] },
+    merchant: { type: "string" },
+    total: { type: "integer", minimum: 1 },
+    date: { type: "string" },
+    category: { type: "string" },
+    confidence: { type: "number", minimum: 0, maximum: 1 },
+  },
+  required: ["type", "merchant", "total", "date", "category", "confidence"],
+  propertyOrdering: [
+    "type",
+    "merchant",
+    "total",
+    "date",
+    "category",
+    "confidence",
+  ],
+};
+
+export function buildReceiptPrompt(input: {
+  today: string;
+  expenseCategories: string[];
+  incomeCategories: string[];
+  caption?: string;
+}): string {
+  return [
+    `Tanggal hari ini (WIB): ${input.today}`,
+    input.caption ? `Catatan pengguna pada foto: "${input.caption}"` : null,
+    "",
+    `Kategori pengeluaran: ${input.expenseCategories.join(", ")}`,
+    `Kategori pemasukan: ${input.incomeCategories.join(", ")}`,
+    "",
+    "Baca struk pada gambar dan kembalikan JSON sesuai skema.",
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
+}

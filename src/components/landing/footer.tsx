@@ -31,6 +31,12 @@ export function LandingFooter() {
           >
             Masuk
           </Link>
+          <Link
+            href="/privasi"
+            className="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-all duration-200"
+          >
+            Privasi
+          </Link>
         </div>
       </div>
     </footer>

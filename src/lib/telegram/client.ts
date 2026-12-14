@@ -110,3 +110,17 @@ export async function answerCallbackQuery(
 export function isPrivateChat(chatType: string): boolean {
   return chatType === "private";
 }
+
+/** Resolve a Telegram file_id to a temporary download path. */
+export async function getTelegramFile(
+  fileId: string,
+): Promise<{ file_path?: string; file_size?: number }> {
+  return call<{ file_path?: string; file_size?: number }>("getFile", {
+    file_id: fileId,
+  });
+}
+
+/** Direct download URL for a resolved file path (contains the bot token). */
+export function telegramFileUrl(filePath: string): string {
+  return `${API_BASE}/file/bot${botToken()}/${filePath}`;
+}

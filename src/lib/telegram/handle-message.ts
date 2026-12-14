@@ -1,6 +1,7 @@
 import "server-only";
 
 import { categorizeTransaction, matchCategory } from "@/lib/gemini/categorize";
+import { extractReceipt } from "@/lib/gemini/vision";
 import { parseTransactionText } from "@/lib/parsers/transaction";
 import {
   findLinkedAccount,
@@ -17,6 +18,10 @@ import {
   LINK_TAKEN_MESSAGE,
   linkSuccessMessage,
   notUnderstoodMessage,
+  PHOTO_FAILED_MESSAGE,
+  PHOTO_TOO_LARGE_MESSAGE,
+  quotaExhaustedMessage,
+  rateLimitedMessage,
   reportMessage,
   REPORT_USAGE_MESSAGE,
   savedMessage,
@@ -28,7 +33,9 @@ import {
   unlinkSuccessMessage,
   unlinkedMessage,
 } from "@/lib/telegram/messages";
+import { downloadTelegramPhoto } from "@/lib/telegram/photo";
 import { tryConsumeAiQuota } from "@/lib/telegram/quota";
+import { checkChatRateLimit } from "@/lib/telegram/rate-limit";
 import { loadMonthlyReport } from "@/lib/telegram/reports";
 import {
   categoryName,
@@ -38,6 +45,7 @@ import {
   loadCategoriesForUser,
   monthlySummary,
 } from "@/lib/telegram/transactions";
+import { getDailyAiLimit } from "@/lib/gemini/client";
 import { currentMonthRange, parseMonthArgument } from "@/lib/utils/period";
 import type { TelegramMessage } from "@/lib/telegram/types";
 
@@ -49,6 +57,11 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
   const from = message.from;
   if (!from || from.is_bot) return;
   if (message.chat.type !== "private") return;
+
+  if (message.photo?.length) {
+    await handlePhotoMessage(message, from.id);
+    return;
+  }
 
   const text = (message.text ?? "").trim();
   if (!text) return;
@@ -153,6 +166,87 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
       confidence: outcome.confidence,
       source: outcome.source,
       degraded: outcome.degraded,
+    }),
+    previewKeyboard(transaction.id),
+  );
+}
+
+async function handlePhotoMessage(
+  message: TelegramMessage,
+  telegramUserId: number,
+): Promise<void> {
+  const chatId = message.chat.id;
+
+  const account = await findLinkedAccount(telegramUserId);
+  if (!account) {
+    await sendMessage(chatId, unlinkedMessage(botUsername()));
+    return;
+  }
+
+  const rate = checkChatRateLimit(chatId);
+  if (!rate.allowed) {
+    await sendMessage(chatId, rateLimitedMessage(rate.retryAfterMs));
+    return;
+  }
+
+  // Receipts live in memory only: download → Gemini → discard. No storage row.
+  const download = await downloadTelegramPhoto(message.photo ?? []);
+  if (download.status === "too_large") {
+    await sendMessage(chatId, PHOTO_TOO_LARGE_MESSAGE);
+    return;
+  }
+  if (download.status === "failed") {
+    await sendMessage(chatId, PHOTO_FAILED_MESSAGE);
+    return;
+  }
+
+  const allowAi = await tryConsumeAiQuota(account.userId);
+  if (!allowAi) {
+    await sendMessage(chatId, quotaExhaustedMessage(getDailyAiLimit()));
+    return;
+  }
+
+  const categories = await loadCategoriesForUser(account.userId);
+  const receipt = await extractReceipt({
+    base64: download.base64,
+    mimeType: download.mimeType,
+    caption: message.caption?.trim() || undefined,
+    categories,
+  });
+
+  if (!receipt.ok) {
+    await sendMessage(chatId, PHOTO_FAILED_MESSAGE);
+    return;
+  }
+
+  const transaction = await createPendingTransaction({
+    userId: account.userId,
+    type: receipt.type,
+    amount: receipt.amount,
+    categoryId: receipt.categoryId,
+    merchant: receipt.merchant,
+    description: message.caption?.trim().slice(0, 120) || "Foto struk",
+    occurredAt: receipt.occurredAt,
+    rawInput: message.caption?.trim() || "[foto struk]",
+    chatId,
+    messageId: message.message_id,
+    aiConfidence: receipt.confidence,
+    source: "photo",
+  });
+
+  await sendMessage(
+    chatId,
+    draftMessage({
+      type: transaction.type,
+      amount: Number(transaction.amount),
+      categoryName: receipt.categoryName,
+      merchant: receipt.merchant,
+      description: transaction.description,
+      occurredAt: new Date(transaction.occurred_at),
+      confidence: receipt.confidence,
+      source: "ai",
+      fromPhoto: true,
+      dateGuessed: receipt.dateGuessed,
     }),
     previewKeyboard(transaction.id),
   );

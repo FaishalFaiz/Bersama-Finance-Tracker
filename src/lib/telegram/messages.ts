@@ -35,13 +35,19 @@ export interface DraftView {
   confidence: number | null;
   source: "ai" | "rule" | "fallback" | "manual";
   degraded?: "quota" | "error" | "invalid";
+  /** Draft came from a receipt photo rather than typed text. */
+  fromPhoto?: boolean;
+  /** Receipt date was unreadable, so "today" was used. */
+  dateGuessed?: boolean;
 }
 
 function sourceNote(draft: DraftView): string {
   if (draft.source === "ai") {
     const percent =
       draft.confidence === null ? "" : ` (${Math.round(draft.confidence * 100)}%)`;
-    return `Dikategorikan otomatis oleh AI${percent}.`;
+    return draft.fromPhoto
+      ? `Dibaca dari foto struk oleh AI${percent}.`
+      : `Dikategorikan otomatis oleh AI${percent}.`;
   }
   if (draft.source === "manual") {
     return "Kategori dipilih manual. Tersimpan saat kamu menekan Simpan.";
@@ -58,13 +64,16 @@ function sourceNote(draft: DraftView): string {
 export function draftMessage(draft: DraftView): string {
   const note = (draft.merchant ?? draft.description ?? "").trim();
   const lines = [
-    "🧾 <b>Konfirmasi transaksi</b>",
+    draft.fromPhoto ? "📷 <b>Struk terbaca</b>" : "🧾 <b>Konfirmasi transaksi</b>",
     "",
     `${TYPE_ICON[draft.type]} Nominal: <b>${formatRupiah(draft.amount)}</b>`,
     `📌 Tipe: ${TYPE_LABEL[draft.type]}`,
     `🏷️ Kategori: ${escapeHtml(draft.categoryName ?? "Belum dipilih")}`,
     note ? `📝 Catatan: ${escapeHtml(note.slice(0, 120))}` : null,
     `🗓️ Waktu: ${formatDayLabel(draft.occurredAt)}, ${formatTime(draft.occurredAt)} WIB`,
+    draft.dateGuessed
+      ? "<i>Tanggal di struk tidak terbaca — saya pakai tanggal hari ini.</i>"
+      : null,
     "",
     `<i>${sourceNote(draft)}</i>`,
     "",
@@ -136,6 +145,8 @@ export function startLinkedMessage(name: string): string {
     "",
     "Transaksi yang jelas langsung saya simpan. Yang ambigu akan saya minta konfirmasi dulu.",
     "",
+    "Kirim <b>foto struk</b> dan saya bacakan totalnya (sekali konfirmasi).",
+    "",
     "Perintah: /ringkasan · /laporan · /undo · /help",
   ].join("\n");
 }
@@ -157,6 +168,10 @@ export function helpMessage(botUsername: string): string {
     "<code>parkir 5rb tanggal 3</code>",
     "",
     "<i>Transaksi yang jelas langsung disimpan; yang ambigu akan dikonfirmasi.</i>",
+    "",
+    "<b>Foto struk</b>",
+    "Kirim foto bon belanja → saya baca total + kategorinya.",
+    "<i>Foto hanya diproses di memori dan tidak disimpan.</i>",
     "",
     "<b>Perintah</b>",
     "/ringkasan — ringkasan bulan ini",
@@ -245,6 +260,36 @@ export const REPORT_USAGE_MESSAGE = [
 
 export const GENERIC_ERROR_MESSAGE =
   "⚠️ Maaf, saya gagal memproses permintaan itu. Coba lagi sebentar lagi.";
+
+export function quotaExhaustedMessage(limit: number): string {
+  return [
+    `📷 Kuota AI harian kamu habis (${limit} permintaan/hari).`,
+    "",
+    "Kuota pulih lagi besok pukul 00.00 WIB.",
+    "",
+    "Sementara itu, transaksi teks yang jelas tetap bisa dicatat langsung — misalnya <code>makan 34rb</code>.",
+  ].join("\n");
+}
+
+export function rateLimitedMessage(retryAfterMs: number): string {
+  const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+  return `⏳ Terlalu cepat. Tunggu ${seconds} detik lalu coba lagi.`;
+}
+
+export const PHOTO_TOO_LARGE_MESSAGE = [
+  "📷 Fotonya terlalu besar untuk saya baca (maksimal 5 MB).",
+  "",
+  "Coba kirim ulang dengan ukuran lebih kecil, atau ketik transaksinya: <code>belanja 120rb</code>.",
+].join("\n");
+
+export const PHOTO_FAILED_MESSAGE = [
+  "🤔 Saya belum bisa membaca struk ini — fotonya mungkin buram atau totalnya tidak terlihat jelas.",
+  "",
+  "Coba foto ulang dengan pencahayaan lebih baik, atau ketik manual: <code>belanja 120rb indomaret</code>.",
+].join("\n");
+
+export const PHOTO_HINT_MESSAGE =
+  "📷 Kirim foto struk/bon belanja sebagai foto (bukan file dokumen). Saya akan membaca total dan kategorinya, lalu minta konfirmasi sebelum menyimpan.";
 
 function reportHeadline(report: MonthlyReport): string[] {
   return [

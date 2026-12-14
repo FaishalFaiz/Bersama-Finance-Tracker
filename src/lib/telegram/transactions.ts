@@ -3,7 +3,12 @@ import "server-only";
 import type { CategoryOption } from "@/lib/gemini/categorize";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { currentMonthRange } from "@/lib/utils/period";
-import type { Transaction, TransactionStatus, TransactionType } from "@/types/database";
+import type {
+  Transaction,
+  TransactionSource,
+  TransactionStatus,
+  TransactionType,
+} from "@/types/database";
 
 export interface CreateTransactionInput {
   userId: string;
@@ -17,6 +22,8 @@ export interface CreateTransactionInput {
   chatId: number;
   messageId: number;
   aiConfidence: number | null;
+  /** Where the transaction came from; defaults to "text". */
+  source?: TransactionSource;
 }
 
 async function insertTransaction(
@@ -45,7 +52,7 @@ async function insertTransaction(
       merchant: input.merchant,
       description: input.description,
       occurred_at: input.occurredAt.toISOString(),
-      source: "text",
+      source: input.source ?? "text",
       channel: "telegram",
       status,
       source_message_id: sourceMessageId,

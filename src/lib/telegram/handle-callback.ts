@@ -40,6 +40,7 @@ function draftViewFrom(
     confidence:
       transaction.ai_confidence === null ? null : Number(transaction.ai_confidence),
     source,
+    fromPhoto: transaction.source === "photo",
   };
 }
 

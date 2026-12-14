@@ -24,6 +24,17 @@ const telegramMessageSchema = z.object({
   date: z.number().int(),
   text: z.string().optional(),
   caption: z.string().optional(),
+  photo: z
+    .array(
+      z.object({
+        file_id: z.string(),
+        file_unique_id: z.string(),
+        width: z.number().int(),
+        height: z.number().int(),
+        file_size: z.number().int().optional(),
+      }),
+    )
+    .optional(),
 });
 
 const telegramCallbackQuerySchema = z.object({

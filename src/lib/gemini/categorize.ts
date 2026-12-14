@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getGeminiClient, getGeminiModel } from "@/lib/gemini/client";
+import { extractJson } from "@/lib/gemini/json";
 import {
   buildCategorizerPrompt,
   CATEGORIZER_RESPONSE_SCHEMA,
@@ -76,24 +77,6 @@ function fallbackOutcome(
     source: matched ? "rule" : "fallback",
     degraded,
   };
-}
-
-function extractJson(raw: string): unknown {
-  const trimmed = raw
-    .trim()
-    .replace(/^```(?:json)?/i, "")
-    .replace(/```$/, "")
-    .trim();
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    const start = trimmed.indexOf("{");
-    const end = trimmed.lastIndexOf("}");
-    if (start >= 0 && end > start) {
-      return JSON.parse(trimmed.slice(start, end + 1));
-    }
-    throw new Error("Gemini did not return JSON");
-  }
 }
 
 /**

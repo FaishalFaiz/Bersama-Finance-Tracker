@@ -29,6 +29,16 @@ const FAQ = [
       "Setelah Telegram terhubung, kirim pesan seperti “kopi 25rb”, “makan siang 35 ribu kemarin”, atau “gaji 8jt”. Transaksi yang jelas langsung disimpan; yang ambigu akan dikonfirmasi dulu lewat tombol.",
   },
   {
+    question: "Bisa mencatat dari foto struk?",
+    answer:
+      "Bisa. Kirim foto bon belanja ke bot — sistem membaca total, tanggal, dan toko, lalu meminta satu konfirmasi sebelum menyimpan. Foto hanya diproses di memori dan tidak disimpan. Kuota AI dibatasi per hari.",
+  },
+  {
+    question: "Data saya aman dan bisa dihapus?",
+    answer:
+      "Setiap akun terisolasi dengan Row Level Security. Di Pengaturan → Data & Privasi Anda bisa mengunduh seluruh data sebagai JSON atau menghapus akun beserta semua datanya secara permanen.",
+  },
+  {
     question: "Bagaimana melihat laporan lewat Telegram?",
     answer:
       "Ketik /ringkasan untuk ringkasan bulan ini, atau /laporan untuk laporan lengkap (pemasukan, pengeluaran, kategori, dan anggaran). /laporan bulan_lalu atau /laporan 2026-11 untuk periode lain.",
@@ -115,6 +125,7 @@ export default function HelpPage() {
             { code: "kopi 25rb", label: "Pengeluaran" },
             { code: "gaji 8jt", label: "Pemasukan" },
             { code: "makan malam 60rb kemarin", label: "Dengan tanggal" },
+            { code: "📷 foto struk", label: "Catat dari bon" },
             { code: "/ringkasan", label: "Ringkasan bulan ini" },
             { code: "/laporan", label: "Laporan bulanan" },
             { code: "/laporan 2026-11", label: "Laporan bulan tertentu" },
@@ -171,7 +182,11 @@ export default function HelpPage() {
         <Link href="/web" className="text-primary font-semibold hover:underline">
           Hubungkan Telegram
         </Link>{" "}
-        untuk membuat kode tautan.
+        untuk membuat kode tautan, atau baca{" "}
+        <Link href="/privasi" className="text-primary font-semibold hover:underline">
+          Kebijakan Privasi
+        </Link>
+        .
       </p>
     </div>
   );
