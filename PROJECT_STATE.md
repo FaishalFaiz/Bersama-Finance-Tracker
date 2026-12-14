@@ -11,10 +11,10 @@
 |-------|-------|
 | **Project** | Bersama Finance Tracker |
 | **Started** | 2026-12-12 |
-| **Current Phase** | Fase 3: Dashboard Web — selesai & build lolos |
-| **Current Session** | 5 (Implementasi Fase 3) |
+| **Current Phase** | Fase 3 selesai + Sprint 1 bot (fast path, latency) |
+| **Current Session** | 6 (Sprint 1: auto-confirm transaksi sederhana) |
 | **Last Updated** | 2026-12-14 |
-| **Next Session Target** | Fase 4: Foto struk + Gemini Vision, atau deploy ke produksi |
+| **Next Session Target** | Sprint 2: CRUD kategori/dompet/anggaran di web |
 
 ---
 
@@ -73,6 +73,15 @@
 - [x] Layout dasbor diperbaiki: `flex h-dvh` (sidebar kiri + main scroll), top bar dihapus sesuai design reference; tombol Keluar dipindah ke footer sidebar
 - [x] Server-only modules properly isolated — client components use Server Actions, not direct supabase queries
 - [x] `npm run typecheck` & `npm run lint` & `npm run build` lolos (16 route)
+
+### ⚡ Sprint 1 — Bot fast path & latency (selesai)
+- [x] `createConfirmedTransaction` + refactor insert bersama `createPendingTransaction` (`src/lib/telegram/transactions.ts`)
+- [x] Fast path di `handleMessage`: nominal eksplisit + tipe jelas + kategori rule (bukan "Lainnya") → langsung `confirmed`, tanpa AI & tanpa inline keyboard
+- [x] Transaksi ambigu tetap lewat AI + preview keyboard (`pending`)
+- [x] Kuota AI tidak terpakai untuk fast path
+- [x] Pesan `/start` & `/help` diperbarui (transaksi jelas langsung disimpan)
+- [x] Gemini client sudah singleton (`cached` instance) — tidak ada handshake berulang
+- [x] `npm run typecheck` & `npm run lint` & `npm run build` lolos
 
 ### 🔄 Next Up
 - [ ] (Opsional) set SMTP untuk email konfirmasi massal

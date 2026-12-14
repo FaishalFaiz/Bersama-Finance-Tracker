@@ -1,6 +1,6 @@
 import "server-only";
 
-import { categorizeTransaction } from "@/lib/gemini/categorize";
+import { categorizeTransaction, matchCategory } from "@/lib/gemini/categorize";
 import { parseTransactionText } from "@/lib/parsers/transaction";
 import { findLinkedAccount, linkTelegramAccount } from "@/lib/telegram/accounts";
 import { sendMessage } from "@/lib/telegram/client";
@@ -12,6 +12,7 @@ import {
   LINK_TAKEN_MESSAGE,
   linkSuccessMessage,
   notUnderstoodMessage,
+  savedMessage,
   startLinkedMessage,
   UNDO_EMPTY_MESSAGE,
   undoSuccessMessage,
@@ -20,9 +21,11 @@ import {
 import { tryConsumeAiQuota } from "@/lib/telegram/quota";
 import {
   categoryName,
+  createConfirmedTransaction,
   createPendingTransaction,
   deleteLastTelegramTransaction,
   loadCategoriesForUser,
+  monthlySummary,
 } from "@/lib/telegram/transactions";
 import type { TelegramMessage } from "@/lib/telegram/types";
 
@@ -56,6 +59,51 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
   }
 
   const categories = await loadCategoriesForUser(account.userId);
+
+  // ── Fast path ──────────────────────────────────────────────────────────
+  // "makan 34K" / "gaji 5jt": explicit amount, a clear expense/income
+  // keyword, and a category the heuristic rules already recognise. No AI
+  // call, no confirmation keyboard — save immediately and reply with the
+  // receipt. Ambiguous input still goes through the slow path below.
+  const explicitAmount =
+    parsed.amountMatch.hasUnit || parsed.amount >= 1_000;
+  const simpleCategory =
+    explicitAmount &&
+    (parsed.typeConfidence >= 0.8 || parsed.type === "expense") &&
+    parsed.categoryHint
+      ? matchCategory(categories, parsed.categoryHint, parsed.type)
+      : null;
+
+  if (simpleCategory && simpleCategory.name !== "Lainnya") {
+    const saved = await createConfirmedTransaction({
+      userId: account.userId,
+      type: parsed.type,
+      amount: parsed.amount,
+      categoryId: simpleCategory.id,
+      merchant: parsed.merchant,
+      description: parsed.description,
+      occurredAt: parsed.occurredAt,
+      rawInput: text,
+      chatId: message.chat.id,
+      messageId: message.message_id,
+      aiConfidence: null,
+    });
+
+    const summary = await monthlySummary(account.userId);
+    await sendMessage(
+      message.chat.id,
+      savedMessage({
+        type: saved.type,
+        amount: Number(saved.amount),
+        categoryName: simpleCategory.name,
+        occurredAt: new Date(saved.occurred_at),
+        balance: summary.balance,
+      }),
+    );
+    return;
+  }
+
+  // ── Slow path: AI categorisation + confirmation keyboard ───────────────
   const allowAi = await tryConsumeAiQuota(account.userId);
 
   const outcome = await categorizeTransaction({

@@ -128,7 +128,7 @@ export function startLinkedMessage(name: string): string {
     "• <code>makan siang 35 ribu kemarin</code>",
     "• <code>gaji 8jt</code>",
     "",
-    "Saya akan menebak kategori, lalu minta konfirmasi sebelum mencatat.",
+    "Transaksi yang jelas langsung saya simpan. Yang ambigu akan saya minta konfirmasi dulu.",
     "",
     "Perintah: /undo · /help",
   ].join("\n");
@@ -149,6 +149,8 @@ export function helpMessage(botUsername: string): string {
     "<b>Dengan waktu</b>",
     "<code>makan malam 60rb kemarin</code>",
     "<code>parkir 5rb tanggal 3</code>",
+    "",
+    "<i>Transaksi yang jelas langsung disimpan; yang ambigu akan dikonfirmasi.</i>",
     "",
     "<b>Perintah</b>",
     "/undo — batalkan transaksi terakhir",

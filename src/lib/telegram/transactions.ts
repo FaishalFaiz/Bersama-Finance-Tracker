@@ -3,23 +3,9 @@ import "server-only";
 import type { CategoryOption } from "@/lib/gemini/categorize";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { currentMonthRange } from "@/lib/utils/period";
-import type { Transaction, TransactionType } from "@/types/database";
+import type { Transaction, TransactionStatus, TransactionType } from "@/types/database";
 
-export async function loadCategoriesForUser(userId: string): Promise<CategoryOption[]> {
-  const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from("categories")
-    .select("id, name, type")
-    .eq("user_id", userId)
-    .order("type", { ascending: true })
-    .order("sort_order", { ascending: true })
-    .order("name", { ascending: true });
-
-  if (error) throw error;
-  return data ?? [];
-}
-
-export async function createPendingTransaction(input: {
+export interface CreateTransactionInput {
   userId: string;
   type: TransactionType;
   amount: number;
@@ -31,7 +17,12 @@ export async function createPendingTransaction(input: {
   chatId: number;
   messageId: number;
   aiConfidence: number | null;
-}): Promise<Transaction> {
+}
+
+async function insertTransaction(
+  input: CreateTransactionInput,
+  status: TransactionStatus,
+): Promise<Transaction> {
   const supabase = createAdminClient();
   const sourceMessageId = `${input.chatId}:${input.messageId}`;
 
@@ -56,7 +47,7 @@ export async function createPendingTransaction(input: {
       occurred_at: input.occurredAt.toISOString(),
       source: "text",
       channel: "telegram",
-      status: "pending",
+      status,
       source_message_id: sourceMessageId,
       raw_input: input.rawInput,
       ai_confidence: input.aiConfidence,
@@ -66,6 +57,34 @@ export async function createPendingTransaction(input: {
 
   if (error) throw error;
   return data;
+}
+
+export function createPendingTransaction(
+  input: CreateTransactionInput,
+): Promise<Transaction> {
+  return insertTransaction(input, "pending");
+}
+
+/** Fast path: save straight away when the parse is unambiguous. */
+export function createConfirmedTransaction(
+  input: CreateTransactionInput,
+): Promise<Transaction> {
+  return insertTransaction(input, "confirmed");
+}
+
+
+export async function loadCategoriesForUser(userId: string): Promise<CategoryOption[]> {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("categories")
+    .select("id, name, type")
+    .eq("user_id", userId)
+    .order("type", { ascending: true })
+    .order("sort_order", { ascending: true })
+    .order("name", { ascending: true });
+
+  if (error) throw error;
+  return data ?? [];
 }
 
 export async function loadTransaction(
