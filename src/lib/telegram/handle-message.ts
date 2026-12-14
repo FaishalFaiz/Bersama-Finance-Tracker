@@ -238,8 +238,6 @@ async function handlePhotoMessage(
         type: transaction.type,
         amount: Number(transaction.amount),
         categoryName: receipt.categoryName,
-        merchant: receipt.merchant,
-        description: transaction.description,
         occurredAt: new Date(transaction.occurred_at),
         balance: (await monthlySummary(account.userId)).balance,
       }),
