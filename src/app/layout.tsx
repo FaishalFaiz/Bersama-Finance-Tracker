@@ -62,6 +62,7 @@ export default function RootLayout({
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap"
         />
+        <link rel="icon" href="/logo-bersama.svg" type="image/svg+xml" />
       </head>
       <body className="min-h-dvh antialiased">{children}</body>
     </html>
