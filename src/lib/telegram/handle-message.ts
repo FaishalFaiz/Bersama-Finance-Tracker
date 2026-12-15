@@ -67,7 +67,7 @@ import {
   loadCategoriesForUser,
   monthlySummary,
 } from "@/lib/telegram/transactions";
-import { getDailyAiLimit } from "@/lib/gemini/client";
+import { getDailyAiLimit, getWriteModel } from "@/lib/gemini/client";
 import { currentMonthRange, parseMonthArgument } from "@/lib/utils/period";
 import type { TelegramMessage } from "@/lib/telegram/types";
 import type { TransactionType } from "@/types/database";
@@ -234,14 +234,52 @@ async function handleFinanceQuestion(
     return;
   }
 
-  // Rule-based handling terlebih dahulu (andalan, tidak butuh AI) untuk
-  // perintah kelola dompet/kategori/anggaran serta daftarnya.
-  const ruleHandled = await handleRuleBasedFinance(chatId, userId, text);
-  if (ruleHandled) {
+  const isManage = isManageIntent(text);
+
+  // Untuk perintah tulis (dompet/kategori/anggaran), coba AI dengan write model
+  // terlebih dahulu agar bisa memahami konteks lebih baik, baru fallback ke
+  // rule-based jika AI gagal.
+  if (isManage) {
+    const allowAi = await tryConsumeAiQuota(userId);
+    if (allowAi) {
+      let result: ChatResult;
+      try {
+        result = await askFinanceAssistant({
+          userId,
+          text,
+          model: getWriteModel(),
+        });
+      } catch (error) {
+        console.error(
+          "[telegram] handleFinanceQuestion (write AI) failed",
+          userId,
+          text,
+          error,
+        );
+        result = { ok: false, reason: "unavailable" };
+      }
+
+      if (result.ok) {
+        const reply = chatReplyMessage(result.text, result.page);
+        if (result.confirm) {
+          await sendMessage(chatId, reply, deleteConfirmKeyboard(result.confirm));
+          return;
+        }
+        await sendMessage(chatId, reply);
+        return;
+      }
+    }
+
+    // Fallback rule-based jika AI tidak tersedia atau gagal.
+    const ruleHandled = await handleRuleBasedFinance(chatId, userId, text);
+    if (ruleHandled) {
+      return;
+    }
+    await sendMessage(chatId, aiUnavailableMessage());
     return;
   }
 
-  // Jika aturan tidak cocok, coba AI (pertanyaan laporan, insight, dll.).
+  // Pertanyaan baca (laporan, saldo, insight, dll.) → AI dengan model default.
   const allowAi = await tryConsumeAiQuota(userId);
   if (!allowAi) {
     await sendMessage(chatId, aiQuotaMessage(getDailyAiLimit()));

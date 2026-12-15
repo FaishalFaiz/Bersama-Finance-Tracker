@@ -100,6 +100,12 @@ export function getChatModel(): string {
   return process.env.GEMINI_CHAT_MODEL || getGeminiModel();
 }
 
+/** Model untuk operasi tulis (dompet/kategori/anggaran). Default sama dengan
+ * chat model, atau bisa di-override via GEMINI_WRITE_MODEL (mis. gemini-3.8-flash). */
+export function getWriteModel(): string {
+  return process.env.GEMINI_WRITE_MODEL || getChatModel();
+}
+
 /** Daily AI request budget per user (env override friendly). */
 export function getDailyAiLimit(): number {
   const parsed = Number(process.env.AI_DAILY_LIMIT);

@@ -745,6 +745,8 @@ function pickPage(pages: WebPage[]): WebPage {
 export async function askFinanceAssistant(input: {
   userId: string;
   text: string;
+  /** Override model (e.g. GEMINI_WRITE_MODEL for write operations). */
+  model?: string;
 }): Promise<ChatResult> {
   const usedPages: WebPage[] = [];
   const writeMessages: string[] = [];
@@ -761,6 +763,8 @@ export async function askFinanceAssistant(input: {
     };
   }
 
+  const modelName = input.model ?? getChatModel();
+
   try {
     const answer = await withGeminiFallback(async (client) => {
       const contents: Content[] = [
@@ -769,7 +773,7 @@ export async function askFinanceAssistant(input: {
 
       for (let round = 0; round < MAX_ROUNDS; round += 1) {
         const response = await client.models.generateContent({
-          model: getChatModel(),
+          model: modelName,
           contents,
           config: {
             systemInstruction: `${SYSTEM_PROMPT}\n\nTanggal hari ini (WIB): ${wibDateKey()}.`,
