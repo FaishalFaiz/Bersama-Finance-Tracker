@@ -4,6 +4,7 @@ import {
   formatRupiahBalance,
   formatTime,
 } from "@/lib/utils/format";
+import { wibMonthLabel, wibParts } from "@/lib/utils/datetime";
 import type { MonthlyReport } from "@/lib/telegram/reports";
 import type { TransactionType } from "@/types/database";
 
@@ -13,6 +14,28 @@ export function escapeHtml(value: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+/** Public web app base URL (no trailing slash), or "" when not configured. */
+function appBaseUrl(): string {
+  return (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+}
+
+export type WebPageKey = "dashboard" | "laporan" | "riwayat" | "dompet";
+
+const WEB_PAGE: Record<WebPageKey, { path: string; label: string }> = {
+  dashboard: { path: "/dashboard", label: "Buka dasbor" },
+  laporan: { path: "/laporan", label: "Lihat laporan lengkap" },
+  riwayat: { path: "/riwayat", label: "Lihat riwayat transaksi" },
+  dompet: { path: "/dompet", label: "Buka dompet" },
+};
+
+/** HTML anchor to a dashboard page, or "" when the app URL is unset. */
+export function webPageLink(page: WebPageKey): string {
+  const base = appBaseUrl();
+  if (!base) return "";
+  const meta = WEB_PAGE[page];
+  return `🔗 <a href="${base}${meta.path}">${meta.label}</a>`;
 }
 
 const TYPE_LABEL: Record<TransactionType, string> = {
@@ -89,6 +112,8 @@ export function savedMessage(input: {
   categoryName: string | null;
   occurredAt: Date;
   balance: number;
+  /** Extra italic line, e.g. a receipt dated in another month. */
+  note?: string | null;
 }): string {
   return [
     "✅ <b>Transaksi tersimpan</b>",
@@ -98,9 +123,24 @@ export function savedMessage(input: {
     `🗓️ ${formatDayLabel(input.occurredAt)}, ${formatTime(input.occurredAt)} WIB`,
     "",
     `Saldo bulan ini: <b>${formatRupiahBalance(input.balance)}</b>`,
+    input.note ? `\n<i>${escapeHtml(input.note)}</i>` : null,
     "",
     "<i>Ketik /undo untuk membatalkan transaksi terakhir.</i>",
-  ].join("\n");
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
+}
+
+/**
+ * Explains why the monthly balance did not move: the transaction was dated in
+ * another month (common for receipts photographed later).
+ */
+export function monthMismatchNote(occurredAt: Date): string | null {
+  const now = wibParts();
+  const then = wibParts(occurredAt);
+  if (now.year === then.year && now.month === then.month) return null;
+
+  return `Transaksi ini masuk ke laporan ${wibMonthLabel(occurredAt)}, bukan bulan ini — jadi saldo bulan ini tidak berubah.`;
 }
 
 export function cancelledMessage(): string {
@@ -145,7 +185,7 @@ export function startLinkedMessage(name: string): string {
     "",
     "Transaksi yang jelas langsung saya simpan. Yang ambigu akan saya minta konfirmasi dulu.",
     "",
-    "Kirim <b>foto struk</b> dan saya bacakan totalnya (sekali konfirmasi).",
+    "Kirim <b>foto struk</b> dan saya bacakan totalnya — kalau yakin, langsung tersimpan.",
     "",
     "Perintah: /ringkasan · /laporan · /undo · /help",
   ].join("\n");
@@ -329,10 +369,8 @@ export function summaryMessage(report: MonthlyReport): string {
     ...categoryLines(report.categories, 3),
   ].join("\n");
 
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
-  const webLink = appUrl ? `📊 <a href="${appUrl}/dashboard">Lihat di dasbor web</a>` : "";
-
-  return `${lines}\n${webLink}`;
+  const webLink = webPageLink("dashboard");
+  return webLink ? `${lines}\n\n${webLink}` : lines;
 }
 
 export function reportMessage(report: MonthlyReport): string {
@@ -359,8 +397,35 @@ export function reportMessage(report: MonthlyReport): string {
     lines.push("", "🎯 Belum ada anggaran untuk bulan ini.");
   }
 
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
-  const webLink = appUrl ? `🔗 <a href="${appUrl}/laporan">Laporan lengkap di web</a>` : "";
+  const webLink = webPageLink("laporan");
+  return webLink ? `${lines.join("\n")}\n\n${webLink}` : lines.join("\n");
+}
 
-  return `${lines.join("\n")}\n${webLink}`;
+/** Chat answer from the AI assistant, with the matching web page link. */
+export function chatReplyMessage(text: string, page: WebPageKey | null): string {
+  const body = escapeHtml(text.trim());
+  const link = page ? webPageLink(page) : "";
+  return link ? `${body}\n\n${link}` : body;
+}
+
+export function aiQuotaMessage(limit: number): string {
+  return [
+    `🤖 Kuota AI harian kamu habis (${limit} permintaan/hari).`,
+    "",
+    "Kuota pulih lagi besok pukul 00.00 WIB.",
+    "",
+    "Sementara itu kamu masih bisa mencatat transaksi, dan memakai /ringkasan atau /laporan.",
+  ].join("\n");
+}
+
+export function aiUnavailableMessage(): string {
+  const lines = [
+    "🤖 Maaf, asisten AI sedang tidak bisa dihubungi.",
+    "",
+    "Coba lagi sebentar lagi, atau pakai /ringkasan dan /laporan.",
+  ];
+
+  const link = webPageLink("laporan");
+  if (link) lines.push("", link);
+  return lines.join("\n");
 }

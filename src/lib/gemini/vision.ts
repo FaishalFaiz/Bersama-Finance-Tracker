@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getGeminiClient, getGeminiModel } from "@/lib/gemini/client";
+import { getGeminiModel, withGeminiFallback } from "@/lib/gemini/client";
 import { extractJson } from "@/lib/gemini/json";
 import { matchCategory, type CategoryOption } from "@/lib/gemini/categorize";
 import {
@@ -66,33 +66,35 @@ export async function extractReceipt(input: {
     .map((category) => category.name);
 
   try {
-    const response = await getGeminiClient().models.generateContent({
-      model: getGeminiModel(),
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { inlineData: { mimeType: input.mimeType, data: input.base64 } },
-            {
-              text: buildReceiptPrompt({
-                today: wibDateKey(),
-                caption: input.caption,
-                expenseCategories,
-                incomeCategories,
-              }),
-            },
-          ],
+    const response = await withGeminiFallback((client) =>
+      client.models.generateContent({
+        model: getGeminiModel(),
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { inlineData: { mimeType: input.mimeType, data: input.base64 } },
+              {
+                text: buildReceiptPrompt({
+                  today: wibDateKey(),
+                  caption: input.caption,
+                  expenseCategories,
+                  incomeCategories,
+                }),
+              },
+            ],
+          },
+        ],
+        config: {
+          systemInstruction: RECEIPT_SYSTEM_PROMPT,
+          responseMimeType: "application/json",
+          responseJsonSchema: RECEIPT_RESPONSE_SCHEMA,
+          temperature: 0.1,
+          maxOutputTokens: 320,
+          abortSignal: AbortSignal.timeout(20_000),
         },
-      ],
-      config: {
-        systemInstruction: RECEIPT_SYSTEM_PROMPT,
-        responseMimeType: "application/json",
-        responseJsonSchema: RECEIPT_RESPONSE_SCHEMA,
-        temperature: 0.1,
-        maxOutputTokens: 320,
-        abortSignal: AbortSignal.timeout(20_000),
-      },
-    });
+      }),
+    );
 
     const raw = response.text;
     if (!raw) return { ok: false, reason: "error" };

@@ -62,12 +62,17 @@ export async function withGeminiFallback<T>(
     } catch (error) {
       lastError = error as Error;
       const msg = (error as Error).message?.toLowerCase() ?? "";
-      // Rotate on quota exceeded (429) or resource exhausted
+      // Rotate the key when this one is exhausted, blocked, or rate limited.
       if (
         msg.includes("429") ||
         msg.includes("quota") ||
+        msg.includes("resource_exhausted") ||
         msg.includes("resource exhausted") ||
-        msg.includes("rate limit")
+        msg.includes("rate limit") ||
+        msg.includes("exhausted") ||
+        msg.includes("403") ||
+        msg.includes("permission denied") ||
+        msg.includes("api key")
       ) {
         continue; // try next key
       }
@@ -85,7 +90,9 @@ export function getGeminiModel(): string {
 }
 
 export function getChatModel(): string {
-  return process.env.GEMINI_CHAT_MODEL || "gemini-1.5-flash";
+  // Gemini 1.5 models are retired; default to the same model as the rest of
+  // the bot unless the deployment overrides it explicitly.
+  return process.env.GEMINI_CHAT_MODEL || getGeminiModel();
 }
 
 /** Daily AI request budget per user (env override friendly). */

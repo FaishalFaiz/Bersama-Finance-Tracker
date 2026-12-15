@@ -231,3 +231,28 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 *File ini di-update oleh coding agent. Jangan edit manual kecuali menambah catatan konteks.*
 
 
+
+---
+
+## Sesi 2026-12-15 — Foto struk & AI Chat natural language
+
+**Akar masalah yang ditemukan**
+- `src/lib/gemini/chat.ts` belum pernah ada di repo → pertanyaan seperti "laporan bulan ini" selalu jatuh ke `notUnderstoodMessage()`.
+- `withGeminiFallback()` sudah dibuat tetapi belum dipakai di `vision.ts` / `categorize.ts`, jadi rotasi API key tidak pernah aktif.
+- `getChatModel()` default `gemini-1.5-flash` — model ini sudah 404 di Gemini API (dites langsung), jadi chat tidak akan pernah jalan.
+- Ambang auto-confirm struk 0.8 terlalu tinggi; struk yang terbaca yakin (confidence ~0.7) tetap jadi draft pending.
+- Bila tanggal struk bukan bulan berjalan, transaksi masuk ke bulan tersebut sehingga "saldo bulan ini" tidak berubah (terlihat seperti gagal simpan).
+
+**Perubahan**
+- `src/lib/gemini/chat.ts` (baru): function calling `get_report`, `get_budgets`, `get_top_categories`, `get_transactions`, `get_wallets`, `get_profile` dengan data asli Supabase + link halaman web.
+- `src/lib/parsers/intent.ts` (baru): `isFinanceQuestion()` membedakan pertanyaan vs pencatatan transaksi.
+- `src/lib/telegram/handle-message.ts`: pertanyaan → `handleFinanceQuestion()` (rate limit + kuota AI + balasan + link); foto auto-confirm pada confidence >= 0.6; semua kegagalan DB/AI sekarang dibalas pesan ramah + `console.error` untuk log Vercel.
+- `src/lib/gemini/client.ts`: `getChatModel()` fallback ke `GEMINI_MODEL`; rotasi key juga saat 403/permission denied.
+- `src/lib/gemini/vision.ts` + `categorize.ts`: memakai `withGeminiFallback()`.
+- `src/lib/telegram/messages.ts`: `webPageLink()` terpusat (dashboard/laporan/riwayat/dompet), `chatReplyMessage()`, `aiQuotaMessage()`, `aiUnavailableMessage()`, dan `monthMismatchNote()` supaya user tahu kenapa saldo bulan ini tidak berubah.
+- `.env.example`: tambah `GEMINI_API_KEYS` dan `GEMINI_CHAT_MODEL`.
+
+**Catatan teknis penting**
+- Gemini 3.x mewajibkan content model dikirim balik apa adanya (`response.candidates[0].content`, berisi `thoughtSignature`) sebelum mengirim `functionResponse`; kalau tidak, API membalas 400 `missing a thought_signature`.
+- `savedMessage()` hanya menerima `{ type, amount, categoryName, occurredAt, balance, note? }`.
+- Deploy: commit `bb2c4f7` gagal typecheck di Vercel; `2e44013` sukses. Selalu jalankan `npm run typecheck` sebelum push.

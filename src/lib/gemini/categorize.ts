@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getGeminiClient, getGeminiModel } from "@/lib/gemini/client";
+import { getGeminiModel, withGeminiFallback } from "@/lib/gemini/client";
 import { extractJson } from "@/lib/gemini/json";
 import {
   buildCategorizerPrompt,
@@ -115,24 +115,26 @@ export async function categorizeTransaction(input: {
     .map((category) => category.name);
 
   try {
-    const response = await getGeminiClient().models.generateContent({
-      model: getGeminiModel(),
-      contents: buildCategorizerPrompt({
-        text: input.text,
-        type: input.type,
-        merchant: input.merchant,
-        expenseCategories,
-        incomeCategories,
+    const response = await withGeminiFallback((client) =>
+      client.models.generateContent({
+        model: getGeminiModel(),
+        contents: buildCategorizerPrompt({
+          text: input.text,
+          type: input.type,
+          merchant: input.merchant,
+          expenseCategories,
+          incomeCategories,
+        }),
+        config: {
+          systemInstruction: CATEGORIZER_SYSTEM_PROMPT,
+          responseMimeType: "application/json",
+          responseJsonSchema: CATEGORIZER_RESPONSE_SCHEMA,
+          temperature: 0.1,
+          maxOutputTokens: 256,
+          abortSignal: AbortSignal.timeout(12_000),
+        },
       }),
-      config: {
-        systemInstruction: CATEGORIZER_SYSTEM_PROMPT,
-        responseMimeType: "application/json",
-        responseJsonSchema: CATEGORIZER_RESPONSE_SCHEMA,
-        temperature: 0.1,
-        maxOutputTokens: 256,
-        abortSignal: AbortSignal.timeout(12_000),
-      },
-    });
+    );
 
     const raw = response.text;
     if (!raw) throw new Error("Empty Gemini response");

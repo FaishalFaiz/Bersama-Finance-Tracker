@@ -1,18 +1,24 @@
 import "server-only";
 
 import { categorizeTransaction, matchCategory } from "@/lib/gemini/categorize";
+import { askFinanceAssistant } from "@/lib/gemini/chat";
 import { extractReceipt } from "@/lib/gemini/vision";
+import { isFinanceQuestion } from "@/lib/parsers/intent";
 import { parseTransactionText } from "@/lib/parsers/transaction";
 import { findLinkedAccount, linkTelegramAccount, unlinkTelegramAccount } from "@/lib/telegram/accounts";
 import { sendMessage } from "@/lib/telegram/client";
 import { previewKeyboard } from "@/lib/telegram/keyboards";
 import {
+  aiQuotaMessage,
+  aiUnavailableMessage,
+  chatReplyMessage,
   draftMessage,
   GENERIC_ERROR_MESSAGE,
   helpMessage,
   LINK_INVALID_MESSAGE,
   LINK_TAKEN_MESSAGE,
   linkSuccessMessage,
+  monthMismatchNote,
   notUnderstoodMessage,
   PHOTO_FAILED_MESSAGE,
   PHOTO_TOO_LARGE_MESSAGE,
@@ -49,6 +55,13 @@ function botUsername(): string {
   return process.env.TELEGRAM_BOT_USERNAME ?? "BersamaFinanceBot";
 }
 
+/**
+ * Receipts at or above this confidence are saved straight away (no tap);
+ * anything lower still asks for confirmation so blurry bills can't pollute
+ * the ledger.
+ */
+const RECEIPT_AUTO_CONFIRM_THRESHOLD = 0.6;
+
 export async function handleMessage(message: TelegramMessage): Promise<void> {
   const from = message.from;
   if (!from || from.is_bot) return;
@@ -70,6 +83,13 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
   const account = await findLinkedAccount(from.id);
   if (!account) {
     await sendMessage(message.chat.id, unlinkedMessage(botUsername()));
+    return;
+  }
+
+  // Natural-language questions ("laporan bulan ini", "anggaran terbesar")
+  // are answered by the AI assistant with real data from Supabase.
+  if (isFinanceQuestion(text)) {
+    await handleFinanceQuestion(message, account.userId, text);
     return;
   }
 
@@ -119,6 +139,7 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
         categoryName: simpleCategory.name,
         occurredAt: new Date(saved.occurred_at),
         balance: summary.balance,
+        note: monthMismatchNote(new Date(saved.occurred_at)),
       }),
     );
     return;
@@ -167,6 +188,34 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
   );
 }
 
+async function handleFinanceQuestion(
+  message: TelegramMessage,
+  userId: string,
+  text: string,
+): Promise<void> {
+  const chatId = message.chat.id;
+
+  const rate = checkChatRateLimit(chatId);
+  if (!rate.allowed) {
+    await sendMessage(chatId, rateLimitedMessage(rate.retryAfterMs));
+    return;
+  }
+
+  const allowAi = await tryConsumeAiQuota(userId);
+  if (!allowAi) {
+    await sendMessage(chatId, aiQuotaMessage(getDailyAiLimit()));
+    return;
+  }
+
+  const result = await askFinanceAssistant({ userId, text });
+  if (!result.ok) {
+    await sendMessage(chatId, aiUnavailableMessage());
+    return;
+  }
+
+  await sendMessage(chatId, chatReplyMessage(result.text, result.page));
+}
+
 async function handlePhotoMessage(
   message: TelegramMessage,
   telegramUserId: number,
@@ -211,18 +260,57 @@ async function handlePhotoMessage(
   });
 
   if (!receipt.ok) {
+    console.error("[telegram] receipt unreadable", account.userId, receipt.reason);
     await sendMessage(chatId, PHOTO_FAILED_MESSAGE);
     return;
   }
 
-  // Auto-confirm jika confidence cukup tinggi (>= 0.8)
-  if (receipt.confidence >= 0.8) {
-    const transaction = await createConfirmedTransaction({
+  // Opsi A: total yang terbaca yakin langsung disimpan tanpa perlu tap.
+  if (receipt.confidence >= RECEIPT_AUTO_CONFIRM_THRESHOLD) {
+    try {
+      const transaction = await createConfirmedTransaction({
+        userId: account.userId,
+        type: receipt.type,
+        amount: receipt.amount,
+        categoryId: receipt.categoryId,
+        merchant: receipt.merchant,
+        description: message.caption?.trim().slice(0, 120) || "Foto struk",
+        occurredAt: receipt.occurredAt,
+        rawInput: message.caption?.trim() || "[foto struk]",
+        chatId,
+        messageId: message.message_id,
+        aiConfidence: receipt.confidence,
+        source: "photo",
+      });
+
+      const summary = await monthlySummary(account.userId);
+      await sendMessage(
+        chatId,
+        savedMessage({
+          type: transaction.type,
+          amount: Number(transaction.amount),
+          categoryName: receipt.categoryName,
+          occurredAt: new Date(transaction.occurred_at),
+          balance: summary.balance,
+          note: monthMismatchNote(new Date(transaction.occurred_at)),
+        }),
+      );
+      return;
+    } catch (error) {
+      console.error("[telegram] photo auto-confirm failed", account.userId, error);
+      await sendMessage(chatId, GENERIC_ERROR_MESSAGE);
+      return;
+    }
+  }
+
+  // Di bawah ambang → pending + preview keyboard (lalu konfirmasi).
+  try {
+    const transaction = await createPendingTransaction({
       userId: account.userId,
       type: receipt.type,
       amount: receipt.amount,
       categoryId: receipt.categoryId,
-      merchant: receipt.merchant,
+      merchant: receipt.merchant as string | null,
       description: message.caption?.trim().slice(0, 120) || "Foto struk",
       occurredAt: receipt.occurredAt,
       rawInput: message.caption?.trim() || "[foto struk]",
@@ -234,49 +322,24 @@ async function handlePhotoMessage(
 
     await sendMessage(
       chatId,
-      savedMessage({
+      draftMessage({
         type: transaction.type,
         amount: Number(transaction.amount),
         categoryName: receipt.categoryName,
+        merchant: receipt.merchant as string | null,
+        description: transaction.description,
         occurredAt: new Date(transaction.occurred_at),
-        balance: (await monthlySummary(account.userId)).balance,
+        confidence: receipt.confidence,
+        source: "ai",
+        fromPhoto: true,
+        dateGuessed: receipt.dateGuessed,
       }),
+      previewKeyboard(transaction.id),
     );
-    return;
+  } catch (error) {
+    console.error("[telegram] photo draft failed", account.userId, error);
+    await sendMessage(chatId, GENERIC_ERROR_MESSAGE);
   }
-
-  // Di bawah ambang bawah → pending + preview keyboard (lalu konfirmasi)
-  const transaction = await createPendingTransaction({
-    userId: account.userId,
-    type: receipt.type,
-    amount: receipt.amount,
-    categoryId: receipt.categoryId,
-    merchant: receipt.merchant as string | null,
-    description: message.caption?.trim().slice(0, 120) || "Foto struk",
-    occurredAt: receipt.occurredAt,
-    rawInput: message.caption?.trim() || "[foto struk]",
-    chatId,
-    messageId: message.message_id,
-    aiConfidence: receipt.confidence,
-    source: "photo",
-  });
-
-  await sendMessage(
-    chatId,
-    draftMessage({
-      type: transaction.type,
-      amount: Number(transaction.amount),
-      categoryName: receipt.categoryName,
-      merchant: receipt.merchant as string | null,
-      description: transaction.description,
-      occurredAt: new Date(transaction.occurred_at),
-      confidence: receipt.confidence,
-      source: "ai",
-      fromPhoto: true,
-      dateGuessed: receipt.dateGuessed,
-    }),
-    previewKeyboard(transaction.id),
-  );
 }
 
 async function handleCommand(

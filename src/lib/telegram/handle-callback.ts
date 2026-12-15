@@ -13,6 +13,7 @@ import {
   cancelledMessage,
   categoryPickerMessage,
   draftMessage,
+  monthMismatchNote,
   savedMessage,
   type DraftView,
 } from "@/lib/telegram/messages";
@@ -98,6 +99,7 @@ export async function handleCallback(query: TelegramCallbackQuery): Promise<void
         categoryName: name,
         occurredAt: new Date(updated.occurred_at),
         balance: summary.balance,
+        note: monthMismatchNote(new Date(updated.occurred_at)),
       }),
     );
     return;
