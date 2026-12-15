@@ -302,3 +302,14 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 ### Next Move
 - Fitur ini sudah selesai dan deploy. Monitor apa saja bug report dari tester. Jika ada issue baru, buat issue baru di repo.
 
+
+### Sesi 2026-12-15 (selesai) — Fix AI manage intents error
+- Bug: `executeTool` di `src/lib/gemini/chat.ts` tidak punya try/catch. Kalau tool `create_wallet`/`set_budget`/`delete_*` melempar exception (database error), exception melintas melalui `withGeminiFallback` (non-retryable → throw immediately), lalu ditangkap catch di `askFinanceAssistant` → balik `{ ok: false }` → user lihat "Maaf, asisten AI sedang tidak bisa digunakan."
+- Fix: tambah try/catch di sekitar setiap pemanggilan `executeTool` di dalam loop function-calling. Kalau tool gagal, balik `outcome` dengan `message` berisi pesan error ramah, lalu masuk ke `writeMessages` dan dikirim ke user.
+- Deploy: `73de530` → Vercel ✅ Deployment has completed.
+- `npm run typecheck`, `npm run lint`, `npm run build` semua lolos.
+
+### Work State
+- Completed: semua fitur AI multi-transaksi + manage dompet/kategori/anggaran, dengan error handling yang lebih resilient.
+- Next: minta user mencoba lagi di Telegram ("buat dompet gopay", "buat anggaran makan 5jt", "dompet saya apa saja", dll).
+
