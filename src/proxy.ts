@@ -35,6 +35,13 @@ export async function proxy(request: NextRequest) {
   const { response, user } = await updateSession(request);
   const { pathname, search } = request.nextUrl;
 
+  // Check if user's email is verified for protected routes
+  if (user && user.email_confirmed_at === null && isProtected(pathname)) {
+    const verifyUrl = new URL("/auth/verify-email", request.url);
+    verifyUrl.searchParams.set("next", `${pathname}${search}`);
+    return withSecurityHeaders(redirectWithCookies(response, verifyUrl));
+  }
+
   if (!user && isProtected(pathname)) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", `${pathname}${search}`);
