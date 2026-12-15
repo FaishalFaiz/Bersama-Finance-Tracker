@@ -1,4 +1,5 @@
 import type { InlineKeyboard } from "@/lib/telegram/client";
+import type { ManageKind } from "@/lib/telegram/manage";
 
 export const CALLBACK_ACTIONS = {
   confirm: "ok",
@@ -7,6 +8,7 @@ export const CALLBACK_ACTIONS = {
   pickCategory: "pc",
   toggleType: "tt",
   back: "vv",
+  deleteConfirmed: "del",
 } as const;
 
 export interface ParsedCallback {
@@ -45,6 +47,19 @@ export function categoryKeyboard(
 
 export function backKeyboard(transactionId: string): InlineKeyboard {
   return [[{ text: "« Kembali", callback_data: `vv:${transactionId}` }]];
+}
+
+/** Confirmation for deleting a dompet/kategori/anggaran from the assistant. */
+export function deleteConfirmKeyboard(pending: {
+  kind: ManageKind;
+  id: string;
+}): InlineKeyboard {
+  return [
+    [
+      { text: "🗑️ Ya, hapus", callback_data: `del:${pending.kind}:${pending.id}` },
+      { text: "❌ Batal", callback_data: "del:no:0" },
+    ],
+  ];
 }
 
 export function parseCallbackData(data: string): ParsedCallback | null {

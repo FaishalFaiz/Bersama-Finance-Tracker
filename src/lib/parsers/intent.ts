@@ -5,6 +5,7 @@
  * "kopi 25rb"               → transaction
  * "laporan bulan ini"      → question
  * "berapa pengeluaran saya" → question
+ * "buat anggaran makan 5jt" → manage (assistant writes to Supabase)
  */
 
 import { findAmount } from "@/lib/parsers/amount";
@@ -14,6 +15,23 @@ const QUESTION_WORDS =
 
 const FINANCE_TOPICS =
   /\b(laporan|ringkasan|rekap|saldo|sisa uang|anggaran|budget|budgeting|dompet|wallet|kategori|transaksi|riwayat|pengeluaran|pemasukan|belanja|keuangan|statistik|grafik|pola|total|bulan ini|bulan lalu|minggu ini|minggu lalu)\b/;
+
+/**
+ * Verbs that ask the assistant to change data. They need a finance target to
+ * count, so "tambah kopi 25rb" still stays a normal transaction.
+ */
+const MANAGE_VERBS =
+  /\b(buat|bikin|tambah|tambahkan|tambahin|masuk(?:kan|in)|taruh|simpan|isi|set|setting|atur|ubah|ganti|edit|rename|hapus|hapuskan|buang|hilangkan|kurangi|naikkan|turunkan|reset|update|pindah(?:kan)?)\b/;
+
+const MANAGE_TARGETS =
+  /\b(dompet|wallet|anggaran|budget|budgeting|kategori|kategorinya|limit|batas)\b/;
+
+/** "buat anggaran makan 5jt", "masukkan 2jt ke dompet Nikah", "hapus kategori Liburan". */
+export function isManageIntent(text: string): boolean {
+  const value = text.toLowerCase().trim();
+  if (!value) return false;
+  return MANAGE_VERBS.test(value) && MANAGE_TARGETS.test(value);
+}
 
 export function isFinanceQuestion(text: string): boolean {
   const value = text.toLowerCase().trim();
@@ -32,6 +50,10 @@ export function isFinanceQuestion(text: string): boolean {
 
   // Questions about totals/reports that carry no nominal are not transactions.
   if (QUESTION_WORDS.test(value)) return true;
+
+  // "buat anggaran makan 5jt" carries a nominal but changes settings, so it
+  // must reach the assistant instead of being recorded as an expense.
+  if (hasAmount && isManageIntent(value)) return true;
 
   // Topic without any amount: "pengeluaran bulan ini", "dompet apa saja".
   if (!hasAmount && FINANCE_TOPICS.test(value)) return true;

@@ -21,13 +21,19 @@ function appBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
 }
 
-export type WebPageKey = "dashboard" | "laporan" | "riwayat" | "dompet";
+export type WebPageKey =
+  | "dashboard"
+  | "laporan"
+  | "riwayat"
+  | "dompet"
+  | "anggaran";
 
 const WEB_PAGE: Record<WebPageKey, { path: string; label: string }> = {
   dashboard: { path: "/dashboard", label: "Buka dasbor" },
   laporan: { path: "/laporan", label: "Lihat laporan lengkap" },
   riwayat: { path: "/riwayat", label: "Lihat riwayat transaksi" },
-  dompet: { path: "/dompet", label: "Buka dompet" },
+  dompet: { path: "/dompet", label: "Buka dompet & kategori" },
+  anggaran: { path: "/anggaran", label: "Buka anggaran" },
 };
 
 /** HTML anchor to a dashboard page, or "" when the app URL is unset. */
@@ -132,10 +138,55 @@ export function savedMessage(input: {
 }
 
 /**
+ * Confirmation summary when one chat message contains several transactions
+ * and all of them were clear enough to save right away.
+ */
+export function multiSavedMessage(input: {
+  items: Array<{
+    type: TransactionType;
+    amount: number;
+    categoryName: string | null;
+  }>;
+  balance: number;
+}): string {
+  const lines = [
+    `✅ <b>${input.items.length} transaksi tersimpan</b>`,
+    "",
+    ...input.items.map(
+      (item) =>
+        `${TYPE_ICON[item.type]} ${formatRupiah(item.amount)} · ${TYPE_LABEL[item.type]} · ${escapeHtml(item.categoryName ?? "Tanpa kategori")}`,
+    ),
+    "",
+    `Saldo bulan ini: <b>${formatRupiahBalance(input.balance)}</b>`,
+    "",
+    "<i>Ketik /undo untuk membatalkan transaksi terakhir.</i>",
+  ];
+
+  return lines.join("\n");
+}
+
+/** Shown right before the per-item drafts that still need a tap. */
+export function multiPendingIntroMessage(count: number): string {
+  return [
+    `🧾 <b>${count} transaksi perlu konfirmasi</b>`,
+    "",
+    "Saya kirim satu per satu di bawah — tekan Simpan atau Batal pada tiap draft.",
+  ].join("\n");
+}
+
+/** Too many line items in a single message. */
+export function multiLimitMessage(limit: number): string {
+  return [
+    `📋 Maksimal <b>${limit} transaksi</b> per pesan.`,
+    "",
+    "Coba bagi jadi beberapa pesan, atau kirim satu per satu.",
+  ].join("\n");
+}
+
+/**
  * Explains why the monthly balance did not move: the transaction was dated in
  * another month (common for receipts photographed later).
- */
-export function monthMismatchNote(occurredAt: Date): string | null {
+ */export function monthMismatchNote(occurredAt: Date): string | null {
   const now = wibParts();
   const then = wibParts(occurredAt);
   if (now.year === then.year && now.month === then.month) return null;
@@ -185,6 +236,9 @@ export function startLinkedMessage(name: string): string {
     "",
     "Transaksi yang jelas langsung saya simpan. Yang ambigu akan saya minta konfirmasi dulu.",
     "",
+    "Bisa juga beberapa transaksi sekaligus: <code>gajian 5jt, dibeliin tas 2,5jt</code>.",
+    "Atau atur dompet/anggaran: <code>buat anggaran makan 5jt</code>.",
+    "",
     "Kirim <b>foto struk</b> dan saya bacakan totalnya — kalau yakin, langsung tersimpan.",
     "",
     "Perintah: /ringkasan · /laporan · /undo · /help",
@@ -207,11 +261,23 @@ export function helpMessage(botUsername: string): string {
     "<code>makan malam 60rb kemarin</code>",
     "<code>parkir 5rb tanggal 3</code>",
     "",
+    "<b>Beberapa transaksi sekaligus</b>",
+    "<code>gajian 5jt, dibeliin tas 2,5jt</code>",
+    "<code>makan 25rb dan parkir 5rb</code>",
+    "",
     "<i>Transaksi yang jelas langsung disimpan; yang ambigu akan dikonfirmasi.</i>",
     "",
     "<b>Foto struk</b>",
     "Kirim foto bon belanja → saya baca total + kategorinya.",
     "<i>Foto hanya diproses di memori dan tidak disimpan.</i>",
+    "",
+    "<b>Kelola dompet, kategori, anggaran</b>",
+    "Cukup minta lewat chat, saya yang ubah datanya:",
+    "• \"buat dompet Nikah 2jt\"",
+    "• \"masukkan 500rb ke dompet Nikah\"",
+    "• \"buat anggaran makan 5jt\"",
+    "• \"ubah anggaran transportasi jadi 800rb\"",
+    "• \"hapus kategori Liburan\"",
     "",
     "<b>Pertanyaan AI</b>",
     "Tanyakan secara natural bahasa Indonesia, misalnya:",

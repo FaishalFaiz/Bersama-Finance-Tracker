@@ -4,11 +4,22 @@ import type { Content, Part } from "@google/genai";
 import { getChatModel, withGeminiFallback } from "@/lib/gemini/client";
 import { loadMonthlyReport } from "@/lib/telegram/reports";
 import { loadCategoriesForUser } from "@/lib/telegram/transactions";
+import {
+  createCategory,
+  createWallet,
+  getCategoryList,
+  requestDeleteBudget,
+  requestDeleteCategory,
+  requestDeleteWallet,
+  setBudget,
+  updateCategory,
+  updateWallet,
+  type PendingDelete,
+} from "@/lib/telegram/manage";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { wibDateKey } from "@/lib/utils/datetime";
 import {
   currentMonthRange,
-  monthRange,
   parseMonthArgument,
   previousMonthRange,
   type DateRange,
@@ -16,10 +27,16 @@ import {
 import type { ReportBudget, ReportCategory } from "@/lib/telegram/reports";
 
 /** Which web page the answer maps to; the bot appends the matching link. */
-export type WebPage = "dashboard" | "laporan" | "riwayat" | "dompet";
+export type WebPage = "dashboard" | "laporan" | "riwayat" | "dompet" | "anggaran";
 
 export type ChatResult =
-  | { ok: true; text: string; page: WebPage }
+  | {
+      ok: true;
+      text: string;
+      page: WebPage;
+      /** Set when a destructive change waits for a button tap. */
+      confirm?: PendingDelete;
+    }
   | { ok: false; reason: "unavailable" };
 
 /** How many tool round-trips we allow before giving up. */
@@ -39,7 +56,20 @@ Aturan wajib:
 - Jangan pakai markdown (** atau #), jangan pakai tabel, jangan tulis URL.
 - Jangan sebut nama tool, JSON, atau istilah teknis.
 - Kalau pertanyaannya di luar topik keuangan, arahkan kembali dengan sopan.
-- Bila relevan, akhiri dengan saran singkat yang bisa dilakukan besok.`;
+- Bila relevan, akhiri dengan saran singkat yang bisa dilakukan besok.
+
+Mengubah data (dompet, kategori, anggaran):
+- Pengguna boleh minta perubahan lewat chat: buat/ubah/hapus dompet, kategori, atau anggaran.
+  Pakai create_wallet / update_wallet / delete_wallet, create_category / update_category /
+  delete_category, set_budget / delete_budget.
+- Bila nama yang disebut belum pasti, panggil get_wallets / get_categories / get_budgets
+  dulu supaya tidak membuat duplikat.
+- "masukkan/tambah 2jt ke dompet X" atau "isi dompet X 2jt" = update_wallet dengan
+  add_balance (menambah saldo). "saldo dompet X jadi 2jt" = update_wallet dengan balance.
+- "buat/ubah anggaran makan 5jt" = set_budget (membuat atau memperbarui batas bulan itu).
+- Tool yang mengubah data mengembalikan field "message"; salin isi field itu apa adanya
+  sebagai jawabanmu, tanpa menambah angka, janji, atau langkah lain.
+- Tool delete_* hanya meminta konfirmasi tombol: jangan pernah bilang data sudah terhapus.`;
 
 const TOOL_DECLARATIONS = [
   {
@@ -132,6 +162,171 @@ const TOOL_DECLARATIONS = [
       "Profil pengguna: nama tampilan, tanggal bergabung, jumlah transaksi, jumlah dompet, dan jumlah kategori.",
     parametersJsonSchema: { type: "object", properties: {} },
   },
+  {
+    name: "get_categories",
+    description:
+      "Daftar nama kategori milik pengguna (pengeluaran dan/atau pemasukan). Pakai ini sebelum mengubah atau menghapus kategori.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        type: {
+          type: "string",
+          enum: ["expense", "income", "all"],
+          description: "Jenis kategori. Default all.",
+        },
+      },
+    },
+  },
+  {
+    name: "create_wallet",
+    description:
+      "Membuat dompet (alokasi dana) baru. Contoh permintaan: 'buat dompet Nikah 2 juta'.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Nama dompet, mis. 'Nikah'." },
+        balance: {
+          type: "number",
+          description: "Saldo awal dalam rupiah. Default 0.",
+        },
+        description: {
+          type: "string",
+          description: "Deskripsi singkat dompet. Opsional.",
+        },
+      },
+      required: ["name"],
+    },
+  },
+  {
+    name: "update_wallet",
+    description:
+      "Mengubah dompet yang sudah ada: ganti nama, ubah saldo, atau tambah/kurangi saldo. Contoh: 'masukkan 2juta ke dompet Nikah' pakai add_balance.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+          description: "Nama dompet yang diubah (boleh sebagian).",
+        },
+        new_name: { type: "string", description: "Nama baru dompet. Opsional." },
+        balance: {
+          type: "number",
+          description: "Saldo baru (menggantikan saldo lama). Opsional.",
+        },
+        add_balance: {
+          type: "number",
+          description:
+            "Nominal yang ditambahkan ke saldo (boleh negatif untuk mengurangi). Opsional.",
+        },
+        description: { type: "string", description: "Deskripsi baru. Opsional." },
+      },
+      required: ["name"],
+    },
+  },
+  {
+    name: "delete_wallet",
+    description:
+      "Meminta konfirmasi untuk menghapus dompet. Tidak langsung menghapus; pengguna menekan tombol konfirmasi.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Nama dompet yang akan dihapus." },
+      },
+      required: ["name"],
+    },
+  },
+  {
+    name: "create_category",
+    description:
+      "Membuat kategori baru. Contoh: 'buat kategori Liburan'.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Nama kategori baru." },
+        type: {
+          type: "string",
+          enum: ["expense", "income"],
+          description: "Jenis kategori. Default expense.",
+        },
+      },
+      required: ["name"],
+    },
+  },
+  {
+    name: "update_category",
+    description: "Mengganti nama kategori yang sudah ada.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Nama kategori sekarang." },
+        new_name: { type: "string", description: "Nama kategori yang baru." },
+        type: {
+          type: "string",
+          enum: ["expense", "income"],
+          description: "Jenis kategori. Default expense.",
+        },
+      },
+      required: ["name", "new_name"],
+    },
+  },
+  {
+    name: "delete_category",
+    description:
+      "Meminta konfirmasi untuk menghapus kategori. Tidak langsung menghapus.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Nama kategori yang akan dihapus." },
+        type: {
+          type: "string",
+          enum: ["expense", "income"],
+          description: "Jenis kategori. Default expense.",
+        },
+      },
+      required: ["name"],
+    },
+  },
+  {
+    name: "set_budget",
+    description:
+      "Membuat atau memperbarui anggaran (batas pengeluaran) satu kategori untuk satu bulan. Contoh: 'buat anggaran makan 5 juta'.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        category: {
+          type: "string",
+          description:
+            "Nama kategori pengeluaran, mis. 'Makanan & Minuman' atau 'makan'.",
+        },
+        amount: {
+          type: "number",
+          description: "Batas anggaran dalam rupiah.",
+        },
+        period: {
+          type: "string",
+          description:
+            '"this_month", "last_month", atau "YYYY-MM". Default bulan ini.',
+        },
+      },
+      required: ["category", "amount"],
+    },
+  },
+  {
+    name: "delete_budget",
+    description: "Meminta konfirmasi untuk menghapus anggaran satu kategori.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        category: { type: "string", description: "Nama kategori anggaran." },
+        period: {
+          type: "string",
+          description:
+            '"this_month", "last_month", atau "YYYY-MM". Default bulan ini.',
+        },
+      },
+      required: ["category"],
+    },
+  },
 ];
 
 function resolveRange(period?: string): DateRange {
@@ -180,6 +375,10 @@ function categoryPayload(categories: ReportCategory[]) {
 interface ToolOutcome {
   page: WebPage;
   payload: Record<string, unknown>;
+  /** Deterministic reply text produced by a write tool (overrides the model). */
+  message?: string;
+  /** Destructive change awaiting a confirmation button. */
+  confirm?: PendingDelete;
 }
 
 async function getReportTool(userId: string, args: Record<string, unknown>) {
@@ -381,6 +580,107 @@ async function getProfileTool(userId: string) {
   };
 }
 
+async function getCategoriesTool(userId: string, args: Record<string, unknown>) {
+  const type =
+    args.type === "income" ? "income" : args.type === "expense" ? "expense" : undefined;
+  const categories = await getCategoryList(userId, type);
+  return {
+    page: "dompet" as WebPage,
+    payload: {
+      type: type ?? "all",
+      count: categories.length,
+      categories,
+    },
+  };
+}
+
+function writeOutcome(
+  page: WebPage,
+  outcome: { ok: boolean; message: string },
+  confirm?: PendingDelete,
+): ToolOutcome {
+  return {
+    page,
+    payload: { ok: outcome.ok, message: outcome.message },
+    message: outcome.message,
+    confirm,
+  };
+}
+
+async function createWalletTool(userId: string, args: Record<string, unknown>) {
+  const outcome = await createWallet(userId, {
+    name: String(args.name ?? ""),
+    balance: typeof args.balance === "number" ? args.balance : null,
+    description: typeof args.description === "string" ? args.description : null,
+  });
+  return writeOutcome("dompet", outcome);
+}
+
+async function updateWalletTool(userId: string, args: Record<string, unknown>) {
+  const outcome = await updateWallet(userId, {
+    name: String(args.name ?? ""),
+    newName: typeof args.new_name === "string" ? args.new_name : null,
+    balance: typeof args.balance === "number" ? args.balance : null,
+    addBalance: typeof args.add_balance === "number" ? args.add_balance : null,
+    description: typeof args.description === "string" ? args.description : null,
+  });
+  return writeOutcome("dompet", outcome);
+}
+
+async function deleteWalletTool(userId: string, args: Record<string, unknown>) {
+  const { outcome, pending } = await requestDeleteWallet(
+    userId,
+    String(args.name ?? ""),
+  );
+  return writeOutcome("dompet", outcome, pending);
+}
+
+async function createCategoryTool(userId: string, args: Record<string, unknown>) {
+  const type = args.type === "income" ? "income" : "expense";
+  const outcome = await createCategory(userId, {
+    name: String(args.name ?? ""),
+    type,
+  });
+  return writeOutcome("dompet", outcome);
+}
+
+async function updateCategoryTool(userId: string, args: Record<string, unknown>) {
+  const type = args.type === "income" ? "income" : "expense";
+  const outcome = await updateCategory(userId, {
+    name: String(args.name ?? ""),
+    newName: String(args.new_name ?? ""),
+    type,
+  });
+  return writeOutcome("dompet", outcome);
+}
+
+async function deleteCategoryTool(userId: string, args: Record<string, unknown>) {
+  const type = args.type === "income" ? "income" : "expense";
+  const { outcome, pending } = await requestDeleteCategory(userId, {
+    name: String(args.name ?? ""),
+    type,
+  });
+  return writeOutcome("dompet", outcome, pending);
+}
+
+async function setBudgetTool(userId: string, args: Record<string, unknown>) {
+  const amount = Number(args.amount);
+  const outcome = await setBudget(userId, {
+    category: String(args.category ?? ""),
+    amount: Number.isFinite(amount) ? amount : 0,
+    period: typeof args.period === "string" ? args.period : null,
+  });
+  return writeOutcome("anggaran", outcome);
+}
+
+async function deleteBudgetTool(userId: string, args: Record<string, unknown>) {
+  const { outcome, pending } = await requestDeleteBudget(userId, {
+    category: String(args.category ?? ""),
+    period: typeof args.period === "string" ? args.period : null,
+  });
+  return writeOutcome("anggaran", outcome, pending);
+}
+
 async function executeTool(
   name: string,
   args: Record<string, unknown>,
@@ -399,6 +699,24 @@ async function executeTool(
       return getWalletsTool(userId);
     case "get_profile":
       return getProfileTool(userId);
+    case "get_categories":
+      return getCategoriesTool(userId, args);
+    case "create_wallet":
+      return createWalletTool(userId, args);
+    case "update_wallet":
+      return updateWalletTool(userId, args);
+    case "delete_wallet":
+      return deleteWalletTool(userId, args);
+    case "create_category":
+      return createCategoryTool(userId, args);
+    case "update_category":
+      return updateCategoryTool(userId, args);
+    case "delete_category":
+      return deleteCategoryTool(userId, args);
+    case "set_budget":
+      return setBudgetTool(userId, args);
+    case "delete_budget":
+      return deleteBudgetTool(userId, args);
     default:
       return { page: "dashboard", payload: { error: `Tool ${name} tidak dikenal` } };
   }
@@ -406,7 +724,13 @@ async function executeTool(
 
 /** Pick the single most relevant page to link after the answer. */
 function pickPage(pages: WebPage[]): WebPage {
-  const priority: WebPage[] = ["laporan", "riwayat", "dompet", "dashboard"];
+  const priority: WebPage[] = [
+    "anggaran",
+    "laporan",
+    "riwayat",
+    "dompet",
+    "dashboard",
+  ];
   for (const page of priority) {
     if (pages.includes(page)) return page;
   }
@@ -423,6 +747,9 @@ export async function askFinanceAssistant(input: {
   text: string;
 }): Promise<ChatResult> {
   const usedPages: WebPage[] = [];
+  const writeMessages: string[] = [];
+  let confirm: PendingDelete | undefined;
+  let writePage: WebPage | undefined;
 
   try {
     const answer = await withGeminiFallback(async (client) => {
@@ -464,6 +791,15 @@ export async function askFinanceAssistant(input: {
             input.userId,
           );
           usedPages.push(outcome.page);
+
+          if (outcome.message) {
+            writeMessages.push(outcome.message);
+            writePage = outcome.page;
+          }
+          if (outcome.confirm) {
+            confirm = outcome.confirm;
+          }
+
           responses.push({
             functionResponse: {
               name: call.name,
@@ -482,8 +818,17 @@ export async function askFinanceAssistant(input: {
       return "";
     });
 
-    if (!answer) return { ok: false, reason: "unavailable" };
-    return { ok: true, text: answer, page: pickPage(usedPages) };
+    // Write tools already produced an exact sentence (real numbers), so prefer
+    // it over the model's paraphrase to avoid invented figures.
+    const text = writeMessages.length > 0 ? writeMessages.join("\n\n") : answer;
+    if (!text) return { ok: false, reason: "unavailable" };
+
+    return {
+      ok: true,
+      text,
+      page: writePage ?? pickPage(usedPages),
+      confirm,
+    };
   } catch (error) {
     console.error("[gemini] finance chat failed", error);
     return { ok: false, reason: "unavailable" };

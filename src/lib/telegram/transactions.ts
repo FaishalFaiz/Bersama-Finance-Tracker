@@ -24,6 +24,12 @@ export interface CreateTransactionInput {
   aiConfidence: number | null;
   /** Where the transaction came from; defaults to "text". */
   source?: TransactionSource;
+  /**
+   * Distinguishes multiple transactions that come from the same Telegram
+   * message ("gaji 5jt, tas 2,5jt"), because the dedupe key would otherwise
+   * collapse them into one row.
+   */
+  sourceSuffix?: string;
 }
 
 async function insertTransaction(
@@ -31,7 +37,9 @@ async function insertTransaction(
   status: TransactionStatus,
 ): Promise<Transaction> {
   const supabase = createAdminClient();
-  const sourceMessageId = `${input.chatId}:${input.messageId}`;
+  const sourceMessageId = `${input.chatId}:${input.messageId}${
+    input.sourceSuffix ? `:${input.sourceSuffix}` : ""
+  }`;
 
   const { data: existing } = await supabase
     .from("transactions")

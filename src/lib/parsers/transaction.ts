@@ -22,7 +22,7 @@ export interface ParsedTransaction {
 }
 
 const INCOME_PATTERNS: Array<[RegExp, number]> = [
-  [/\b(gaji|salary|payroll|thr|tunjangan|honor|honorarium)\b/i, 1],
+  [/\b(gaji\w*|salary|payroll|thr|tunjangan|honor\w*)\b/i, 1],
   [
     /\b(bonus|insentif|komisi|dividen|bunga|cashback|refund|reimbursement|reimburse)\b/i,
     1,
@@ -35,7 +35,10 @@ const INCOME_PATTERNS: Array<[RegExp, number]> = [
 ];
 
 const EXPENSE_PATTERNS: Array<[RegExp, number]> = [
-  [/\b(pengeluaran|belanja|beli|bayar|jajan|keluar|habit|tagihan|utang|cicil)\b/i, 0.8],
+  [
+    /\b(pengeluaran|belanja|beli|dibeli\w*|dibelanjakan|beliin|bayar|bayarin|jajan|keluar|habit|tagihan|utang|cicil)\b/i,
+    0.8,
+  ],
   [/\b(habis|pakai|keluar)\b/i, 0.4],
 ];
 
@@ -69,7 +72,7 @@ const CATEGORY_RULES: Array<{ category: string; words: RegExp }> = [
   {
     category: "Belanja",
     words:
-      /\b(belanja|beli|shopee|tokopedia|lazada|tiktok shop|indomaret|alfamart|supermarket|minimarket|hypermart|mall|baju|celana|sepatu|tas|elektronik|hp|handphone|laptop|aksesoris|perabot|skincare|kosmetik|sabun|sampo|odol|tisu)\b/i,
+      /\b(belanja|beli|dibeli\w*|beliin|shopee|tokopedia|lazada|tiktok shop|indomaret|alfamart|supermarket|minimarket|hypermart|mall|baju|celana|sepatu|tas|elektronik|hp|handphone|laptop|aksesoris|perabot|skincare|kosmetik|sabun|sampo|odol|tisu)\b/i,
   },
   {
     category: "Gaji Bulanan",

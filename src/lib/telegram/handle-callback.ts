@@ -9,6 +9,7 @@ import {
   parseCallbackData,
   previewKeyboard,
 } from "@/lib/telegram/keyboards";
+import { deleteManagedEntity, isManageKind } from "@/lib/telegram/manage";
 import {
   cancelledMessage,
   categoryPickerMessage,
@@ -26,8 +27,7 @@ import {
 } from "@/lib/telegram/transactions";
 import type { TelegramCallbackQuery } from "@/lib/telegram/types";
 
-function draftViewFrom(
-  transaction: Transaction,
+function draftViewFrom(  transaction: Transaction,
   category: string | null,
   source: DraftView["source"],
 ): DraftView {
@@ -45,9 +45,67 @@ function draftViewFrom(
   };
 }
 
+/**
+ * "🗑️ Ya, hapus" / "❌ Batal" for data managed through the assistant.
+ * Callback data: `del:<wallet|category|budget>:<uuid>` or `del:no:0`.
+ */
+async function handleDeleteCallback(query: TelegramCallbackQuery): Promise<void> {
+  const message = query.message;
+  if (!message) {
+    await answerCallbackQuery(query.id);
+    return;
+  }
+
+  const chatId = message.chat.id;
+  const messageId = message.message_id;
+  const [, kind, id] = (query.data ?? "").split(":");
+
+  if (kind === "no") {
+    await answerCallbackQuery(query.id, "Dibatalkan");
+    await editMessageText(
+      chatId,
+      messageId,
+      "❌ Dibatalkan. Tidak ada data yang dihapus.",
+    );
+    return;
+  }
+
+  if (!kind || !isManageKind(kind) || !id) {
+    await answerCallbackQuery(query.id, "Aksi tidak dikenal.");
+    return;
+  }
+
+  const account = await findLinkedAccount(query.from.id);
+  if (!account) {
+    await answerCallbackQuery(query.id, "Akun belum terhubung.", true);
+    return;
+  }
+
+  try {
+    const result = await deleteManagedEntity(account.userId, kind, id);
+    await answerCallbackQuery(query.id, result.ok ? "Dihapus" : "Gagal");
+    await editMessageText(
+      chatId,
+      messageId,
+      result.ok
+        ? `${result.message}\n\n<i>Data di dasbor web sudah ikut diperbarui.</i>`
+        : `⚠️ ${result.message}`,
+    );
+  } catch (error) {
+    console.error("[telegram] delete managed entity failed", account.userId, error);
+    await answerCallbackQuery(query.id, "Gagal menghapus.", true);
+  }
+}
+
 export async function handleCallback(query: TelegramCallbackQuery): Promise<void> {
   if (!query.data || !query.message) {
     await answerCallbackQuery(query.id);
+    return;
+  }
+
+  // Delete confirmations for dompet/kategori/anggaran carry their own format.
+  if (query.data.startsWith(`${CALLBACK_ACTIONS.deleteConfirmed}:`)) {
+    await handleDeleteCallback(query);
     return;
   }
 

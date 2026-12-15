@@ -3,11 +3,16 @@ import "server-only";
 import { categorizeTransaction, matchCategory } from "@/lib/gemini/categorize";
 import { askFinanceAssistant } from "@/lib/gemini/chat";
 import { extractReceipt } from "@/lib/gemini/vision";
-import { isFinanceQuestion } from "@/lib/parsers/intent";
+import { isFinanceQuestion, isManageIntent } from "@/lib/parsers/intent";
+import {
+  parseTransactionSegments,
+  MAX_BATCH_ITEMS,
+  type ParsedSegment,
+} from "@/lib/parsers/segments";
 import { parseTransactionText } from "@/lib/parsers/transaction";
 import { findLinkedAccount, linkTelegramAccount, unlinkTelegramAccount } from "@/lib/telegram/accounts";
 import { sendMessage } from "@/lib/telegram/client";
-import { previewKeyboard } from "@/lib/telegram/keyboards";
+import { deleteConfirmKeyboard, previewKeyboard } from "@/lib/telegram/keyboards";
 import {
   aiQuotaMessage,
   aiUnavailableMessage,
@@ -19,6 +24,9 @@ import {
   LINK_TAKEN_MESSAGE,
   linkSuccessMessage,
   monthMismatchNote,
+  multiLimitMessage,
+  multiPendingIntroMessage,
+  multiSavedMessage,
   notUnderstoodMessage,
   PHOTO_FAILED_MESSAGE,
   PHOTO_TOO_LARGE_MESSAGE,
@@ -50,6 +58,7 @@ import {
 import { getDailyAiLimit } from "@/lib/gemini/client";
 import { currentMonthRange, parseMonthArgument } from "@/lib/utils/period";
 import type { TelegramMessage } from "@/lib/telegram/types";
+import type { TransactionType } from "@/types/database";
 
 function botUsername(): string {
   return process.env.TELEGRAM_BOT_USERNAME ?? "BersamaFinanceBot";
@@ -87,9 +96,21 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
   }
 
   // Natural-language questions ("laporan bulan ini", "anggaran terbesar")
-  // are answered by the AI assistant with real data from Supabase.
-  if (isFinanceQuestion(text)) {
+  // and data-management requests ("buat anggaran makan 5jt") are handled by
+  // the AI assistant with real data from Supabase.
+  if (isFinanceQuestion(text) || isManageIntent(text)) {
     await handleFinanceQuestion(message, account.userId, text);
+    return;
+  }
+
+  // One message can carry several transactions: "gajian 5jt, dibeliin tas 2,5jt".
+  const segments = parseTransactionSegments(text);
+  if (segments.length >= 2) {
+    if (segments.length > MAX_BATCH_ITEMS) {
+      await sendMessage(message.chat.id, multiLimitMessage(MAX_BATCH_ITEMS));
+      return;
+    }
+    await handleBatchMessage(message, account.userId, segments, text);
     return;
   }
 
@@ -213,7 +234,176 @@ async function handleFinanceQuestion(
     return;
   }
 
-  await sendMessage(chatId, chatReplyMessage(result.text, result.page));
+  const reply = chatReplyMessage(result.text, result.page);
+  if (result.confirm) {
+    await sendMessage(chatId, reply, deleteConfirmKeyboard(result.confirm));
+    return;
+  }
+
+  await sendMessage(chatId, reply);
+}
+
+/**
+ * Several transactions in one message. Each line item is parsed on its own;
+ * items whose category is obvious are saved immediately, the rest arrive as
+ * drafts with the usual Simpan/Batal buttons.
+ */
+async function handleBatchMessage(
+  message: TelegramMessage,
+  userId: string,
+  segments: ParsedSegment[],
+  rawText: string,
+): Promise<void> {
+  const chatId = message.chat.id;
+  const categories = await loadCategoriesForUser(userId);
+
+  interface Prepared {
+    index: number;
+    text: string;
+    type: TransactionType;
+    typeConfidence: number;
+    amount: number;
+    occurredAt: Date;
+    merchant: string | null;
+    description: string;
+    categoryId: string | null;
+    categoryName: string | null;
+    confidence: number | null;
+    source: "rule" | "ai" | "fallback";
+    degraded?: "quota" | "error" | "invalid";
+    autoConfirm: boolean;
+  }
+
+  const prepared: Prepared[] = segments.map((segment, index) => {
+    const hint = segment.parsed.categoryHint;
+    const matched = hint
+      ? matchCategory(categories, hint, segment.parsed.type)
+      : null;
+    const clear = matched && matched.name !== "Lainnya" ? matched : null;
+
+    return {
+      index,
+      text: segment.text,
+      type: segment.parsed.type,
+      typeConfidence: segment.parsed.typeConfidence,
+      amount: segment.parsed.amount,
+      occurredAt: segment.parsed.occurredAt,
+      merchant: segment.parsed.merchant,
+      description: segment.text,
+      categoryId: clear?.id ?? null,
+      categoryName: clear?.name ?? null,
+      confidence: null,
+      source: "rule",
+      autoConfirm: Boolean(clear),
+    };
+  });
+
+  // Everything not covered by the keyword rules gets one AI pass; when the
+  // daily quota is gone it simply stays a draft.
+  const unsure = prepared.filter((item) => !item.autoConfirm);
+  if (unsure.length > 0) {
+    const allowAi = await tryConsumeAiQuota(userId);
+    const outcomes = await Promise.all(
+      unsure.map((item) =>
+        categorizeTransaction({
+          text: item.text,
+          type: item.type,
+          typeConfidence: item.typeConfidence,
+          merchant: item.merchant,
+          categories,
+          allowAi,
+        }),
+      ),
+    );
+
+    unsure.forEach((item, position) => {
+      const outcome = outcomes[position];
+      item.type = outcome.type;
+      item.merchant = outcome.merchant;
+      item.categoryId = outcome.categoryId;
+      item.categoryName = outcome.categoryName;
+      item.confidence = outcome.confidence;
+      item.source = outcome.source === "ai" ? "ai" : outcome.source === "rule" ? "rule" : "fallback";
+      item.degraded = outcome.degraded;
+      item.autoConfirm = false;
+    });
+  }
+
+  try {
+    const confirmed = prepared.filter((item) => item.autoConfirm);
+    for (const item of confirmed) {
+      await createConfirmedTransaction({
+        userId,
+        type: item.type,
+        amount: item.amount,
+        categoryId: item.categoryId,
+        merchant: item.merchant,
+        description: item.description,
+        occurredAt: item.occurredAt,
+        rawInput: rawText,
+        chatId,
+        messageId: message.message_id,
+        aiConfidence: null,
+        sourceSuffix: String(item.index + 1),
+      });
+    }
+
+    if (confirmed.length > 0) {
+      const summary = await monthlySummary(userId);
+      await sendMessage(
+        chatId,
+        multiSavedMessage({
+          items: confirmed.map((item) => ({
+            type: item.type,
+            amount: item.amount,
+            categoryName: item.categoryName,
+          })),
+          balance: summary.balance,
+        }),
+      );
+    }
+
+    const pending = prepared.filter((item) => !item.autoConfirm);
+    if (pending.length > 0) {
+      await sendMessage(chatId, multiPendingIntroMessage(pending.length));
+    }
+
+    for (const item of pending) {
+      const transaction = await createPendingTransaction({
+        userId,
+        type: item.type,
+        amount: item.amount,
+        categoryId: item.categoryId,
+        merchant: item.merchant,
+        description: item.description,
+        occurredAt: item.occurredAt,
+        rawInput: rawText,
+        chatId,
+        messageId: message.message_id,
+        aiConfidence: item.source === "ai" ? item.confidence : null,
+        sourceSuffix: String(item.index + 1),
+      });
+
+      await sendMessage(
+        chatId,
+        draftMessage({
+          type: transaction.type,
+          amount: Number(transaction.amount),
+          categoryName: item.categoryName,
+          merchant: item.merchant,
+          description: item.description,
+          occurredAt: new Date(transaction.occurred_at),
+          confidence: item.confidence,
+          source: item.source,
+          degraded: item.degraded,
+        }),
+        previewKeyboard(transaction.id),
+      );
+    }
+  } catch (error) {
+    console.error("[telegram] batch transactions failed", userId, error);
+    await sendMessage(chatId, GENERIC_ERROR_MESSAGE);
+  }
 }
 
 async function handlePhotoMessage(
