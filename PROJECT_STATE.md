@@ -274,3 +274,31 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - `src/components/ui/brand.tsx`: pakai `BrandMark`, tambah prop `size`.
 - `src/components/layout/sidebar.tsx`: ikon `chat_bubble` lama diganti `Brand` resmi (ukuran 36).
 - `src/app/globals.css`: token `--color-brand-mint` (#c0edde) di luar `@theme` agar tidak di-purge Tailwind.
+
+### Sesi 2026-12-15 (selesai) — AI multi-transaksi & Kelola dari Telegram
+- `src/lib/parsers/intent.ts`: `isFinanceQuestion()` & `isManageIntent()` — finance question vs manage intent (buat anggaran, masukkan ke dompet, hapus kategori).
+- `src/lib/parsers/segments.ts` (baru): `parseTransactionSegments()` — memecah 1 pesan jadi beberapa transaksi misal "gajian 5jt, tas 2,5jt" → 2 transaksi terpisah.
+- `src/lib/gemini/chat.ts`: 11 tool baru (get_categories, create_wallet/update_wallet/delete_wallet, create_category/update_category/delete_category, set_budget/delete_budget). Model mengembalikan `message` & `confirm` (untuk delete).
+- `src/lib/telegram/manage.ts` (baru): CRUD dompet/kategori/anggaran yang dipanggil dari AI. Setiap tool menghasilkan `message` otomatis.
+- `src/lib/telegram/messages.ts`: `multiSavedMessage()`, `multiPendingIntroMessage()`, `multiLimitMessage()`, bait-bantu baru di helpMessage().
+- `src/lib/telegram/keyboards.ts`: `deleteConfirmKeyboard()` untuk konfirmasi hapus dari chat.
+- `src/lib/telegram/handle-message.ts`: routing `isFinanceQuestion() || isManageIntent` → AI; batch segment → `handleBatchMessage()` (parse masing-masing, simpan jelas, draft sisanya).
+- `src/lib/telegram/handle-callback.ts`: `handleDeleteCallback()` baca `del:<kind>:<uuid>` dan panggil `deleteManagedEntity`.
+- `src/lib/telegram/transactions.ts`: dupe key sekarang include `sourceSuffix`.
+- `src/lib/parsers/transaction.ts`: regex EXPENSE_PATTERNS diperluas, cleanMerchant lebih jernih.
+- `src/app/web/page.tsx`: sudah meredesain dari sesi sebelumnya (tombol Kembali, 3 state jelas).
+- `src/components/ui/brand-mark.tsx` & `src/components/ui/brand.tsx`: logo resmi Bersama inline (tidak pakai `<use>` ke clipPath).
+- `src/app/globals.css`: token `--color-brand-mint: #c0edde` di luar `@theme`.
+- `src/components/layout/sidebar.tsx` & `mobile-nav.tsx`: navigasi mobile sudah diperbaiki.
+- `src/app/api/dev-chat/route.ts` & `src/app/api/dev-manage/route.ts`: endpoint dev untuk testing.
+- `scripts/tmp-parser-check.mts`, `scripts/tmp-users.mjs`, `scripts/tmp-cleanup.mjs`: uji-parser & cleanup data.
+
+### Work State
+- Completed: semua fitur diminta (multi-transaksi, AI manage, routing intent) + bugfix lama.
+- Verified: `npm run typecheck`, `npm run lint`, `npm run build` semua lolos.
+- Deployed: `ce03392` → Vercel ✅ Deployment has completed.
+- Verifikasi manual: API `dev-manage` curl sukses (create wallet, update wallet, set budget, create/update category, delete).
+
+### Next Move
+- Fitur ini sudah selesai dan deploy. Monitor apa saja bug report dari tester. Jika ada issue baru, buat issue baru di repo.
+
