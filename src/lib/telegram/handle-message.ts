@@ -234,6 +234,14 @@ async function handleFinanceQuestion(
     return;
   }
 
+  // Rule-based handling terlebih dahulu (andalan, tidak butuh AI) untuk
+  // perintah kelola dompet/kategori/anggaran serta daftarnya.
+  const ruleHandled = await handleRuleBasedFinance(chatId, userId, text);
+  if (ruleHandled) {
+    return;
+  }
+
+  // Jika aturan tidak cocok, coba AI (pertanyaan laporan, insight, dll.).
   const allowAi = await tryConsumeAiQuota(userId);
   if (!allowAi) {
     await sendMessage(chatId, aiQuotaMessage(getDailyAiLimit()));
@@ -250,12 +258,6 @@ async function handleFinanceQuestion(
   }
 
   if (!result.ok) {
-    // Fallback rule-based untuk manage intents saat Gemini tidak tersedia,
-    // agar perintah seperti "buat dompet gopay" tetap bisa dipakai.
-    if (isManageIntent(text)) {
-      await handleManageFallback(chatId, userId, text);
-      return;
-    }
     await sendMessage(chatId, aiUnavailableMessage());
     return;
   }
@@ -270,37 +272,49 @@ async function handleFinanceQuestion(
 }
 
 /**
- * Fallback rule-based untuk kelola dompet/kategori/anggaran saat Gemini
- * tidak tersedia (mis. API key belum diatur di produksi). Cocok pola sederhana:
+ * Aturan sederhana (tanpa AI) untuk kelola dompet/kategori/anggaran serta
+ * menampilkan daftarnya. Mengembalikan `true` jika pesan berhasil ditangani,
+ * sehingga caller dapat melanjutkan ke AI untuk pertanyaan lain.
+ *
+ * Pola yang didukung:
+ *   daftar dompet / dompet saya apa saja
  *   buat dompet <nama> [saldo]
- *   masukkan/tambah <nominal> ke dompet <nama>
+ *   masukkan / tambah / isi <nominal> ke dompet <nama>
  *   buat anggaran <kategori> <nominal>
- *   dompet saya apa saja / daftar dompet
- *   anggaran saya apa saja / daftar anggaran
+ *   daftar anggaran / anggaran saya apa saja
+ *   hapus dompet / kategori / anggaran <nama>
  */
-async function handleManageFallback(
+async function handleRuleBasedFinance(
   chatId: number,
   userId: string,
   text: string,
-): Promise<void> {
+): Promise<boolean> {
   const value = text.toLowerCase().trim();
 
-  // Daftar dompet
+  // ── Daftar dompet ─────────────────────────────────────────────────────
   if (/\b(daftar dompet|dompet saya apa saja|dompet apa saja)\b/.test(value)) {
     const wallets = await getWalletList(userId);
     if (wallets.length === 0) {
-      await sendMessage(chatId, "📭 Kamu belum punya dompet. Buat dulu, misalnya: buat dompet Nikah 2jt.");
-      return;
+      await sendMessage(
+        chatId,
+        "📭 Kamu belum punya dompet. Buat dulu, misalnya: buat dompet Nikah 2jt.",
+      );
+      return true;
     }
-    const lines = wallets.map((w: { name: string; balance: number }) => `• ${w.name}: ${w.balance ? `Rp ${w.balance.toLocaleString("id-ID")}` : "Rp 0"}`);
+    const lines = wallets.map(
+      (w) =>
+        `• ${w.name}: ${w.balance ? `Rp ${w.balance.toLocaleString("id-ID")}` : "Rp 0"}`,
+    );
     await sendMessage(chatId, ["💰 Dompet kamu:", "", ...lines].join("\n"));
-    return;
+    return true;
   }
 
-  // Buat dompet: "buat dompet gopay 2jt" atau "buat dompet gopay"
-  const createWalletMatch = value.match(/^buat dompet\s+(.+?)(?:\s+(\d[\d.,\s]*\s*(?:jt|juta|ribu|rb|k|m)?)?)?$/);
+  // ── Buat dompet: "buat dompet gopay 2jt" / "buat dompet gopay" ─────────
+  const createWalletMatch = value.match(
+    /^buat dompet\s+(.+?)(?:\s+(\d[\d.,\s]*\s*(?:jt|juta|ribu|rb|k|m)?)?)?$/,
+  );
   if (createWalletMatch) {
-    const name = createWalletMatch[1].trim().replace(/^["']|["']$/g, "");
+    const name = cleanNameForWallet(createWalletMatch[1]);
     const amountRaw = createWalletMatch[2];
     let balance: number | undefined;
     if (amountRaw) {
@@ -310,53 +324,73 @@ async function handleManageFallback(
     }
     const result = await createWallet(userId, { name, balance });
     await sendMessage(chatId, result.message);
-    return;
+    return true;
   }
 
-  // Masukkan/tambah saldo ke dompet: "masukkan 2juta ke dompet Nikah"
-  const addWalletMatch = value.match(/^(masukkan|tambah|isi)\s+(.+?)\s+ke\s+dompet\s+(.+)$/);
+  // ── Masukkan/tambah saldo ke dompet: "masukkan 2juta ke dompet Nikah" ──
+  const addWalletMatch = value.match(
+    /^(masukkan|tambah|isi)\s+(.+?)\s+ke\s+dompet\s+(.+)$/,
+  );
   if (addWalletMatch) {
     const amountRaw = addWalletMatch[2];
-    const name = addWalletMatch[3].trim().replace(/^["']|["']$/g, "");
+    const name = cleanNameForWallet(addWalletMatch[3]);
     const { findAmount } = await import("@/lib/parsers/amount");
     const match = findAmount(amountRaw);
     if (!match) {
-      await sendMessage(chatId, "⚠️ Nominal tidak valid. Contoh: masukkan 2juta ke dompet Nikah.");
-      return;
+      await sendMessage(
+        chatId,
+        "⚠️ Nominal tidak valid. Contoh: masukkan 2juta ke dompet Nikah.",
+      );
+      return true;
     }
     const result = await updateWallet(userId, { name, addBalance: match.amount });
     await sendMessage(chatId, result.message);
-    return;
+    return true;
   }
 
-  // Buat anggaran: "buat anggaran makan 5jt"
-  const createBudgetMatch = value.match(/^buat anggaran\s+(.+?)\s+(\d[\d.,\s]*\s*(?:jt|juta|ribu|rb|k|m)?)$/);
+  // ── Buat anggaran: "buat anggaran makan 5jt" / "buat anggaran untuk makan 5jt" ──
+  const createBudgetMatch = value.match(
+    /^buat anggaran\s+(?:untuk\s+)?(.+?)\s+(\d[\d.,\s]*\s*(?:jt|juta|ribu|rb|k|m)?)$/,
+  );
   if (createBudgetMatch) {
-    const category = createBudgetMatch[1].trim().replace(/^["']|["']$/g, "");
+    const category = cleanNameForWallet(createBudgetMatch[1]);
     const { findAmount } = await import("@/lib/parsers/amount");
     const match = findAmount(createBudgetMatch[2]);
     if (!match) {
-      await sendMessage(chatId, "⚠️ Nominal tidak valid. Contoh: buat anggaran makan 5jt.");
-      return;
+      await sendMessage(
+        chatId,
+        "⚠️ Nominal tidak valid. Contoh: buat anggaran makan 5jt.",
+      );
+      return true;
     }
     const result = await setBudget(userId, { category, amount: match.amount });
     await sendMessage(chatId, result.message);
-    return;
+    return true;
   }
 
-  // Daftar anggaran
+  // ── Daftar anggaran (kategori pengeluaran) ────────────────────────────
   if (/\b(daftar anggaran|anggaran saya apa saja|anggaran apa saja)\b/.test(value)) {
     const categories = await getCategoryList(userId, "expense");
     if (categories.length === 0) {
       await sendMessage(chatId, "📭 Kamu belum punya kategori pengeluaran.");
-      return;
+      return true;
     }
     const lines = categories.map((c) => `• ${c.name}`);
     await sendMessage(chatId, ["🎯 Kategori pengeluaran:", "", ...lines].join("\n"));
-    return;
+    return true;
   }
 
-  await sendMessage(chatId, aiUnavailableMessage());
+  return false;
+}
+
+/** Bersihkan nama dompet/kategori dari kata pengisi dan tanda petik. */
+function cleanNameForWallet(name: string): string {
+  return name
+    .replace(/^["']|["']$/g, "")
+    .replace(/\b(untuk|nama|nya|adalah|dengan)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
 /**
