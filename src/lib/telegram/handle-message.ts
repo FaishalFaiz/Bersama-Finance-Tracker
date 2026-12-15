@@ -1,7 +1,7 @@
 import "server-only";
 
 import { categorizeTransaction, matchCategory } from "@/lib/gemini/categorize";
-import { askFinanceAssistant } from "@/lib/gemini/chat";
+import { askFinanceAssistant, type ChatResult } from "@/lib/gemini/chat";
 import { extractReceipt } from "@/lib/gemini/vision";
 import { isFinanceQuestion, isManageIntent } from "@/lib/parsers/intent";
 import {
@@ -13,6 +13,18 @@ import { parseTransactionText } from "@/lib/parsers/transaction";
 import { findLinkedAccount, linkTelegramAccount, unlinkTelegramAccount } from "@/lib/telegram/accounts";
 import { sendMessage } from "@/lib/telegram/client";
 import { deleteConfirmKeyboard, previewKeyboard } from "@/lib/telegram/keyboards";
+import {
+  createCategory,
+  createWallet,
+  getCategoryList,
+  getWalletList,
+  requestDeleteBudget,
+  requestDeleteCategory,
+  requestDeleteWallet,
+  setBudget,
+  updateCategory,
+  updateWallet,
+} from "@/lib/telegram/manage";
 import {
   aiQuotaMessage,
   aiUnavailableMessage,
@@ -228,8 +240,22 @@ async function handleFinanceQuestion(
     return;
   }
 
-  const result = await askFinanceAssistant({ userId, text });
+  let result: ChatResult;
+  try {
+    result = await askFinanceAssistant({ userId, text });
+  } catch (error) {
+    console.error("[telegram] handleFinanceQuestion failed", userId, text, error);
+    await sendMessage(chatId, aiUnavailableMessage());
+    return;
+  }
+
   if (!result.ok) {
+    // Fallback rule-based untuk manage intents saat Gemini tidak tersedia,
+    // agar perintah seperti "buat dompet gopay" tetap bisa dipakai.
+    if (isManageIntent(text)) {
+      await handleManageFallback(chatId, userId, text);
+      return;
+    }
     await sendMessage(chatId, aiUnavailableMessage());
     return;
   }
@@ -241,6 +267,96 @@ async function handleFinanceQuestion(
   }
 
   await sendMessage(chatId, reply);
+}
+
+/**
+ * Fallback rule-based untuk kelola dompet/kategori/anggaran saat Gemini
+ * tidak tersedia (mis. API key belum diatur di produksi). Cocok pola sederhana:
+ *   buat dompet <nama> [saldo]
+ *   masukkan/tambah <nominal> ke dompet <nama>
+ *   buat anggaran <kategori> <nominal>
+ *   dompet saya apa saja / daftar dompet
+ *   anggaran saya apa saja / daftar anggaran
+ */
+async function handleManageFallback(
+  chatId: number,
+  userId: string,
+  text: string,
+): Promise<void> {
+  const value = text.toLowerCase().trim();
+
+  // Daftar dompet
+  if (/\b(daftar dompet|dompet saya apa saja|dompet apa saja)\b/.test(value)) {
+    const wallets = await getWalletList(userId);
+    if (wallets.length === 0) {
+      await sendMessage(chatId, "📭 Kamu belum punya dompet. Buat dulu, misalnya: buat dompet Nikah 2jt.");
+      return;
+    }
+    const lines = wallets.map((w: { name: string; balance: number }) => `• ${w.name}: ${w.balance ? `Rp ${w.balance.toLocaleString("id-ID")}` : "Rp 0"}`);
+    await sendMessage(chatId, ["💰 Dompet kamu:", "", ...lines].join("\n"));
+    return;
+  }
+
+  // Buat dompet: "buat dompet gopay 2jt" atau "buat dompet gopay"
+  const createWalletMatch = value.match(/^buat dompet\s+(.+?)(?:\s+(\d[\d.,\s]*\s*(?:jt|juta|ribu|rb|k|m)?)?)?$/);
+  if (createWalletMatch) {
+    const name = createWalletMatch[1].trim().replace(/^["']|["']$/g, "");
+    const amountRaw = createWalletMatch[2];
+    let balance: number | undefined;
+    if (amountRaw) {
+      const { findAmount } = await import("@/lib/parsers/amount");
+      const match = findAmount(amountRaw);
+      balance = match ? match.amount : undefined;
+    }
+    const result = await createWallet(userId, { name, balance });
+    await sendMessage(chatId, result.message);
+    return;
+  }
+
+  // Masukkan/tambah saldo ke dompet: "masukkan 2juta ke dompet Nikah"
+  const addWalletMatch = value.match(/^(masukkan|tambah|isi)\s+(.+?)\s+ke\s+dompet\s+(.+)$/);
+  if (addWalletMatch) {
+    const amountRaw = addWalletMatch[2];
+    const name = addWalletMatch[3].trim().replace(/^["']|["']$/g, "");
+    const { findAmount } = await import("@/lib/parsers/amount");
+    const match = findAmount(amountRaw);
+    if (!match) {
+      await sendMessage(chatId, "⚠️ Nominal tidak valid. Contoh: masukkan 2juta ke dompet Nikah.");
+      return;
+    }
+    const result = await updateWallet(userId, { name, addBalance: match.amount });
+    await sendMessage(chatId, result.message);
+    return;
+  }
+
+  // Buat anggaran: "buat anggaran makan 5jt"
+  const createBudgetMatch = value.match(/^buat anggaran\s+(.+?)\s+(\d[\d.,\s]*\s*(?:jt|juta|ribu|rb|k|m)?)$/);
+  if (createBudgetMatch) {
+    const category = createBudgetMatch[1].trim().replace(/^["']|["']$/g, "");
+    const { findAmount } = await import("@/lib/parsers/amount");
+    const match = findAmount(createBudgetMatch[2]);
+    if (!match) {
+      await sendMessage(chatId, "⚠️ Nominal tidak valid. Contoh: buat anggaran makan 5jt.");
+      return;
+    }
+    const result = await setBudget(userId, { category, amount: match.amount });
+    await sendMessage(chatId, result.message);
+    return;
+  }
+
+  // Daftar anggaran
+  if (/\b(daftar anggaran|anggaran saya apa saja|anggaran apa saja)\b/.test(value)) {
+    const categories = await getCategoryList(userId, "expense");
+    if (categories.length === 0) {
+      await sendMessage(chatId, "📭 Kamu belum punya kategori pengeluaran.");
+      return;
+    }
+    const lines = categories.map((c) => `• ${c.name}`);
+    await sendMessage(chatId, ["🎯 Kategori pengeluaran:", "", ...lines].join("\n"));
+    return;
+  }
+
+  await sendMessage(chatId, aiUnavailableMessage());
 }
 
 /**

@@ -10,7 +10,7 @@ let currentKeyIndex = 0;
  * - GEMINI_API_KEYS (comma-separated, preferred)
  * - GEMINI_API_KEY (single key, backward compatible)
  */
-function getApiKeys(): string[] {
+export function getApiKeys(): string[] {
   const multi = process.env.GEMINI_API_KEYS;
   if (multi) {
     return multi.split(",").map((k) => k.trim()).filter(Boolean);
@@ -62,6 +62,11 @@ export async function withGeminiFallback<T>(
     } catch (error) {
       lastError = error as Error;
       const msg = (error as Error).message?.toLowerCase() ?? "";
+      // Invalid API key (401) won't be fixed by trying the same key again;
+      // throw immediately so the caller can show a clear message.
+      if (msg.includes("401") || msg.includes("unauthenticated")) {
+        throw error;
+      }
       // Rotate the key when this one is exhausted, blocked, or rate limited.
       if (
         msg.includes("429") ||

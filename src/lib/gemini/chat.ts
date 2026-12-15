@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { Content, Part } from "@google/genai";
-import { getChatModel, withGeminiFallback } from "@/lib/gemini/client";
+import { getApiKeys, getChatModel, withGeminiFallback } from "@/lib/gemini/client";
 import { loadMonthlyReport } from "@/lib/telegram/reports";
 import { loadCategoriesForUser } from "@/lib/telegram/transactions";
 import {
@@ -750,6 +750,16 @@ export async function askFinanceAssistant(input: {
   const writeMessages: string[] = [];
   let confirm: PendingDelete | undefined;
   let writePage: WebPage | undefined;
+
+  // Pastikan setidaknya satu API key terkonfigurasi sebelum memanggil Gemini.
+  const apiKeys = getApiKeys();
+  if (apiKeys.length === 0) {
+    console.error("[gemini] no GEMINI_API_KEY / GEMINI_API_KEYS configured");
+    return {
+      ok: false,
+      reason: "unavailable",
+    };
+  }
 
   try {
     const answer = await withGeminiFallback(async (client) => {

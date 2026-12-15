@@ -91,6 +91,11 @@ function matchWallet(wallets: WalletRow[], name: string): WalletRow | null {
   );
 }
 
+export async function getWalletList(userId: string): Promise<Array<{ name: string; balance: number }>> {
+  const wallets = await loadWallets(userId);
+  return wallets.map((wallet) => ({ name: wallet.name, balance: wallet.balance }));
+}
+
 export async function createWallet(
   userId: string,
   input: { name: string; balance?: number | null; description?: string | null },
