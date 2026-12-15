@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { signInAction } from "@/actions/auth";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { login } from "@/actions/auth";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -11,10 +11,10 @@ import { Alert } from "@/components/ui/alert";
 export default function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  [submitting, setSubmitting] = useState(false);
-  [error, setError] = useState<string | null>(null);
-  const pathname = usePathname();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const searchParams = useSearchParams();
+  const router = useRouter();
 
   // Check for rate limited redirect
   const retryAfter = searchParams.get("retryAfter");
@@ -35,14 +35,14 @@ export default function LoginForm() {
     setSubmitting(true);
     setError(null);
 
-    const result = await signInAction({ email, password });
+    const result = await login(email, password);
 
     if (result.status === "error") {
-      setError(result.message);
+      setError(result.message || null);
     } else {
       // Successful login, redirect based on next param
       const next = searchParams.get("next") || "/dashboard";
-      window.location.href = next;
+      router.push(next);
     }
 
     setSubmitting(false);
@@ -54,7 +54,7 @@ export default function LoginForm() {
         <CardTitle>Masuk</CardTitle>
       </CardHeader>
       <CardContent>
-        {error && <Alert variant="destructive">{error}</Alert>}
+        {error && <Alert tone="error">{error}</Alert>}
 
         {retryAfter && (
           <p className="text-sm text-on-surface-variant mb-4">

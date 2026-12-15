@@ -1,4 +1,8 @@
-/** Halaman rate limited - tampilkan pesan tunggu dan countdown */
+"use client";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
 export default function RateLimitedPage({
   retryAfter,
 }: {

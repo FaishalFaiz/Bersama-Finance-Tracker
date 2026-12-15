@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { submitLogin } from "@/actions/auth";
-import { sendPasswordResetAction } from "@/actions/password-reset";
-import { usePathname, useSearchParams } from "next/navigation";
+import { requestPasswordReset } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -14,7 +12,6 @@ export default function ResetPasswordPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const pathname = usePathname();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,13 +19,12 @@ export default function ResetPasswordPage() {
     setError(null);
     setSuccess(false);
 
-    const result = await sendPasswordResetAction({ email });
+    const result = await requestPasswordReset(email);
 
     if (result.status === "error") {
-      setError(result.message);
+      setError(result.message ?? null);
     } else if (result.status === "success") {
       setSuccess(true);
-      // Reset form after 3 seconds
       const timer = setTimeout(() => {
         setEmail("");
         setSuccess(false);

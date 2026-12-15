@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { rateLimit } from "@/lib/rate-limit";
@@ -73,6 +74,99 @@ const MAGIC_LINK_RL = { max: 3, windowMs: 15 * 60 * 1000 };
 const PASSWORD_RESET_RL = { max: 3, windowMs: 15 * 60 * 1000 };
 const UPDATE_PASSWORD_RL = { max: 5, windowMs: 10 * 60 * 1000 };
 
+/** Internal: perform login */
+async function performLogin(email: string, password: string): Promise<AuthState> {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    return { status: "error", message: friendlyError(error.message) };
+  }
+  return { status: "success", message: "" };
+}
+
+/** Internal: perform register */
+async function performRegister(
+  displayName: string,
+  email: string,
+  password: string,
+): Promise<AuthState> {
+  const supabase = await createClient();
+  const origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
+
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      data: { display_name: displayName, consent_accepted: "true" },
+      emailRedirectTo: `${origin}/auth/callback?next=/dashboard`,
+    },
+  });
+
+  if (error) {
+    return { status: "error", message: friendlyError(error.message) };
+  }
+
+  if (data.session) {
+    redirect("/dashboard");
+  }
+  return { status: "success", message: "Akun dibuat. Cek email untuk verifikasi." };
+}
+
+/** Internal: send magic link */
+async function performMagicLink(email: string): Promise<AuthState> {
+  const supabase = await createClient();
+  const origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
+
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: {
+      emailRedirectTo: `${origin}/auth/callback?next=/dashboard`,
+      shouldCreateUser: false,
+    },
+  });
+
+  if (error) {
+    return { status: "error", message: friendlyError(error.message) };
+  }
+
+  return {
+    status: "success",
+    message: "Tautan masuk sudah dikirim. Cek email Anda (juga folder spam).",
+  };
+}
+
+/** Internal: send password reset */
+async function performPasswordReset(email: string): Promise<AuthState> {
+  const supabase = await createClient();
+  const origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origin}/auth/update-password`,
+  });
+
+  if (error) {
+    return { status: "error", message: "Gagal mengirim email reset. Coba lagi sebentar." };
+  }
+
+  return {
+    status: "success",
+    message: "Jika email terdaftar, tautan reset password akan dikirim. Cek kotak masuk (dan folder spam).",
+  };
+}
+
+/** Internal: update password */
+async function performUpdatePassword(password: string): Promise<AuthState> {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password });
+
+  if (error) {
+    return { status: "error", message: "Gagal memperbarui password. Tautan mungkin sudah kedaluwarsa." };
+  }
+
+  return { status: "success", message: "Password berhasil diperbarui." };
+}
+
+/** Server action wrapper: sign in via form */
 export async function signInAction(
   _prevState: AuthState,
   formData: FormData,
@@ -90,7 +184,6 @@ export async function signInAction(
     };
   }
 
-  // Rate limit by IP
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
   const rl = await rateLimit(`auth:login:${ip}`, LOGIN_RL.max, LOGIN_RL.windowMs);
   if (!rl.allowed) {
@@ -100,16 +193,14 @@ export async function signInAction(
     };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword(parsed.data);
-
-  if (error) {
-    return { status: "error", message: friendlyError(error.message) };
+  const result = await performLogin(parsed.data.email, parsed.data.password);
+  if (result.status === "success") {
+    redirect("/dashboard");
   }
-
-  redirect(safeNext(formData.get("next")));
+  return result;
 }
 
+/** Server action wrapper: register via form */
 export async function signUpAction(
   _prevState: AuthState,
   formData: FormData,
@@ -128,7 +219,6 @@ export async function signUpAction(
     };
   }
 
-  // Rate limit by IP
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
   const rl = await rateLimit(`auth:register:${ip}`, REGISTER_RL.max, REGISTER_RL.windowMs);
   if (!rl.allowed) {
@@ -146,36 +236,10 @@ export async function signUpAction(
     };
   }
 
-  const supabase = await createClient();
-  const origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
-
-  const { data, error } = await supabase.auth.signUp({
-    email: parsed.data.email,
-    password: parsed.data.password,
-    options: {
-      data: {
-        display_name: parsed.data.displayName,
-        consent_accepted: "true",
-      },
-      emailRedirectTo: `${origin}/auth/callback?next=/dashboard`,
-    },
-  });
-
-  if (error) {
-    return { status: "error", message: friendlyError(error.message) };
-  }
-
-  if (data.session) {
-    redirect("/dashboard");
-  }
-
-  return {
-    status: "success",
-    message:
-      "Akun dibuat. Kami mengirim tautan konfirmasi ke email Anda — klik tautan itu untuk mulai menggunakan Bersama.",
-  };
+  return performRegister(parsed.data.displayName, parsed.data.email, parsed.data.password);
 }
 
+/** Server action wrapper: magic link via form */
 export async function sendMagicLinkAction(
   _prevState: AuthState,
   formData: FormData,
@@ -190,7 +254,6 @@ export async function sendMagicLinkAction(
     };
   }
 
-  // Rate limit by IP
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
   const rl = await rateLimit(`auth:magic-link:${ip}`, MAGIC_LINK_RL.max, MAGIC_LINK_RL.windowMs);
   if (!rl.allowed) {
@@ -200,43 +263,54 @@ export async function sendMagicLinkAction(
     };
   }
 
-  const supabase = await createClient();
-  const origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
-
-  const { error } = await supabase.auth.signInWithOtp({
-    email: parsed.data.email,
-    options: {
-      emailRedirectTo: `${origin}/auth/callback?next=/dashboard`,
-      shouldCreateUser: false,
-    },
-  });
-
-  if (error) {
-    return { status: "error", message: friendlyError(error.message) };
-  }
-
-  return {
-    status: "success",
-    message: "Tautan masuk sudah dikirim. Cek email Anda (juga folder spam).",
-  };
+  return performMagicLink(parsed.data.email);
 }
 
-/** Send password reset link + rate limit */
-export async function sendPasswordResetAction(
-  _prevState: AuthState | undefined,
-  formData: FormData,
-): Promise<AuthState> {
-  const parsed = z.object({ email: emailSchema }).safeParse({ email: formData.get("email") });
-
-  if (!parsed.success) {
+/** Direct call: login (for client components) */
+export async function login(email: string, password: string): Promise<AuthState> {
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const rl = await rateLimit(`auth:login:${ip}`, LOGIN_RL.max, LOGIN_RL.windowMs);
+  if (!rl.allowed) {
     return {
       status: "error",
-      message: "Masukkan email yang valid.",
-      fieldErrors: fieldErrorsOf(parsed.error),
+      message: `Terlalu banyak percobaan login. Coba lagi dalam ${Math.ceil((rl.retryAfterMs - Date.now()) / 60000)} menit.`,
     };
   }
+  return performLogin(email, password);
+}
 
-  // Rate limit by IP
+/** Direct call: register (for client components) */
+export async function register(
+  displayName: string,
+  email: string,
+  password: string,
+): Promise<AuthState> {
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const rl = await rateLimit(`auth:register:${ip}`, REGISTER_RL.max, REGISTER_RL.windowMs);
+  if (!rl.allowed) {
+    return {
+      status: "error",
+      message: `Terlalu banyak percobaan pendaftaran. Coba lagi dalam ${Math.ceil((rl.retryAfterMs - Date.now()) / 60000)} menit.`,
+    };
+  }
+  return performRegister(displayName, email, password);
+}
+
+/** Direct call: resend verification / magic link (for client components) */
+export async function resendVerification(email: string): Promise<AuthState> {
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const rl = await rateLimit(`auth:magic-link:${ip}`, MAGIC_LINK_RL.max, MAGIC_LINK_RL.windowMs);
+  if (!rl.allowed) {
+    return {
+      status: "error",
+      message: `Terlalu banyak permintaan tautan masuk. Coba lagi dalam ${Math.ceil((rl.retryAfterMs - Date.now()) / 60000)} menit.`,
+    };
+  }
+  return performMagicLink(email);
+}
+
+/** Direct call: request password reset (for client components) */
+export async function requestPasswordReset(email: string): Promise<AuthState> {
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
   const rl = await rateLimit(`auth:password-reset:${ip}`, PASSWORD_RESET_RL.max, PASSWORD_RESET_RL.windowMs);
   if (!rl.allowed) {
@@ -245,45 +319,22 @@ export async function sendPasswordResetAction(
       message: `Terlalu banyak permintaan reset password. Coba lagi dalam ${Math.ceil((rl.retryAfterMs - Date.now()) / 60000)} menit.`,
     };
   }
-
-  const supabase = await createClient();
-  const origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
-
-  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${origin}/auth/update-password`,
-  });
-
-  if (error) {
-    return { status: "error", message: "Gagal mengirim email reset. Coba lagi sebentar." };
-  }
-
-  return {
-    status: "success",
-    message: "Jika email terdaftar, tautan reset password akan dikirim. Cek kotak masuk (dan folder spam).",
-  };
+  return performPasswordReset(email);
 }
 
-/** Update password after reset link click + rate limit */
-export async function updatePasswordAction(
-  _prevState: AuthState | undefined,
-  formData: FormData,
+/** Direct call: update password (for client components) */
+export async function setNewPassword(
+  password: string,
+  confirmPassword: string,
 ): Promise<AuthState> {
-  const parsed = z
-    .object({ password: passwordSchema, confirmPassword: passwordSchema })
-    .safeParse({
-      password: formData.get("password"),
-      confirmPassword: formData.get("confirmPassword"),
-    });
-
-  if (!parsed.success) {
+  if (password !== confirmPassword) {
     return {
       status: "error",
-      message: "Periksa kembali password.",
-      fieldErrors: fieldErrorsOf(parsed.error),
+      message: "Konfirmasi password tidak cocok.",
+      fieldErrors: { confirmPassword: ["Konfirmasi password tidak cocok"] },
     };
   }
 
-  // Rate limit by IP
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
   const rl = await rateLimit(`auth:update-password:${ip}`, UPDATE_PASSWORD_RL.max, UPDATE_PASSWORD_RL.windowMs);
   if (!rl.allowed) {
@@ -292,14 +343,29 @@ export async function updatePasswordAction(
       message: `Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil((rl.retryAfterMs - Date.now()) / 60000)} menit.`,
     };
   }
+  return performUpdatePassword(password);
+}
 
+/** Server action wrapper: update password via form */
+export async function updatePasswordAction(
+  _prevState: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  return setNewPassword(
+    String(formData.get("password") ?? ""),
+    String(formData.get("confirmPassword") ?? ""),
+  );
+}
+
+/** Sign out */
+export async function signOutAction() {
   const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect("/");
+  return { status: "success", message: "" };
+}
 
-  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
-
-  if (error) {
-    return { status: "error", message: "Gagal memperbarui password. Tautan mungkin sudah kedaluwarsa." };
-  }
-
-  redirect("/login?password_updated=1");
+/** Sign out form action (returns void for <form action> compatibility) */
+export async function signOutFormAction(formData: FormData) {
+  await signOutAction();
 }

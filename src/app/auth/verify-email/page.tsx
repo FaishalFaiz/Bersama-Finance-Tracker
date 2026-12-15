@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { redirect } from "next/navigation";
-import { sendPasswordResetAction } from "@/actions/password-reset";
-import { usePathname, useSearchParams } from "next/navigation";
+import { resendVerification } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -14,9 +12,9 @@ export default function VerifyEmailPage() {
   const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const wasJustSent = searchParams.get("just_sent") === "1";
+  const wasJustSent = typeof window !== "undefined"
+    ? window.location.search.includes("just_sent=1")
+    : false;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,14 +22,13 @@ export default function VerifyEmailPage() {
     setError(null);
     setSuccess(false);
 
-    const result = await sendPasswordResetAction({ email });
+    const result = await resendVerification(email);
 
     if (result.status === "error") {
-      setError(result.message);
+      setError(result.message ?? null);
     } else if (result.status === "success") {
       setSuccess(true);
-      // Set query param to show "just sent" message
-      const url = new URL(pathname, window.location.origin);
+      const url = new URL(window.location.pathname, window.location.origin);
       url.searchParams.set("just_sent", "1");
       window.history.replaceState({}, "", url);
     }
@@ -45,7 +42,7 @@ export default function VerifyEmailPage() {
         <CardTitle>Verifikasi Email</CardTitle>
       </CardHeader>
       <CardContent>
-        {success ? (
+        {success || wasJustSent ? (
           <p style={{ textAlign: "center", color: "#10b981" }}>
             Tautan verifikasi telah dikirim. Cek email Anda.
           </p>

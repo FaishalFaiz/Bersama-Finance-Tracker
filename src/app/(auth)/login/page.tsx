@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { LoginForm } from "@/components/auth/login-form";
+import LoginForm from "@/components/auth/login-form";
 
 export const metadata: Metadata = {
   title: "Masuk",
@@ -32,7 +32,7 @@ async function LoginContent({ searchParams }: LoginPageProps) {
   const notice =
     params.error ?? (params.message ? decodeURIComponent(params.message) : undefined);
 
-  return <LoginForm next={params.next} notice={notice} />;
+  return <LoginForm />;
 }
 
 export default function LoginPage({ searchParams }: LoginPageProps) {

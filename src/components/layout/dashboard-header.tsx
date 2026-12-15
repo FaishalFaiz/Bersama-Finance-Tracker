@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { signOutAction } from "@/actions/auth";
+import { signOutFormAction } from "@/actions/auth";
 import { Brand } from "@/components/ui/brand";
 import { Icon } from "@/components/ui/icon";
 import { getCurrentUser } from "@/lib/auth";
@@ -62,7 +62,7 @@ export async function DashboardHeader() {
               {displayName ?? email ?? "Pengguna"}
             </span>
           </div>
-          <form action={signOutAction}>
+          <form action={signOutFormAction}>
             <button
               type="submit"
               className="border-outline-variant/50 bg-surface-container-lowest font-label-md text-label-md text-on-surface-variant hover:border-error/40 hover:text-error inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 transition-colors"

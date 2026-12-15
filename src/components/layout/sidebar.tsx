@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { signOutAction } from "@/actions/auth";
+import { signOutFormAction } from "@/actions/auth";
 import { Brand } from "@/components/ui/brand";
 import { Icon } from "@/components/ui/icon";
 import {
@@ -84,7 +84,7 @@ export function Sidebar() {
             </Link>
           );
         })}
-        <form action={signOutAction} className="mt-1">
+        <form action={signOutFormAction} className="mt-1">
           <button
             type="submit"
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-label-lg text-label-lg text-on-surface-variant transition-all duration-200 hover:bg-error-container/40 hover:text-error active:scale-95"
