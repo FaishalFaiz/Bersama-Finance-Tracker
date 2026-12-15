@@ -261,3 +261,9 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - `src/app/web/page.tsx` ditulis ulang: header dengan tombol Kembali (ke /pengaturan), judul + ikon, tiga state jelas (belum ada kode / kode aktif / sudah terhubung), langkah bernomor, kode besar + tombol salin, tombol utama "Buka Telegram & Kirim Kode" (deep link), tombol "Buat kode baru", dan catatan /putus yang lebih ringkas.
 - Kode tautan sekarang disimpan di URL (`/web?code=...`) setelah dibuat supaya refresh tidak membuat kode baru.
 - `src/components/telegram/copy-code.tsx`: tambah prop `label` dan `className` (pakai `cn`).
+
+### Sesi 2026-12-15 (lanjutan 2) — Navigasi mobile
+- Bug: `Sidebar` hanya `hidden lg:flex` dan `DashboardHeader` tidak dipakai, jadi di mobile tidak ada navigasi sama sekali.
+- Tambah `src/components/layout/mobile-nav.tsx`: header mobile (brand + tombol menu) + drawer geser berisi semua menu, CTA "Catat di Telegram", Pengaturan/Bantuan, dan Keluar. Drawer menutup otomatis saat rute berubah (tanpa setState di effect), backdrop bisa diklik, Escape menutup.
+- Tambah `src/components/layout/nav-items.ts` (sumber tunggal menu + `isActivePath` + URL bot) dan pakai di Sidebar + MobileNav.
+- `(dashboard)/layout.tsx` sekarang merender `<MobileNav />` di atas `<main>`.

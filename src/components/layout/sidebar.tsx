@@ -4,29 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOutAction } from "@/actions/auth";
 import { Icon } from "@/components/ui/icon";
-
-interface NavItem {
-  href: string;
-  label: string;
-  icon: string;
-}
-
-const ACTIVE_ICON_STYLE: React.CSSProperties = {
-  fontVariationSettings: '"FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24',
-};
-
-const PRIMARY_NAV: NavItem[] = [
-  { href: "/dashboard", label: "Dasbor", icon: "dashboard" },
-  { href: "/riwayat", label: "Riwayat", icon: "receipt_long" },
-  { href: "/dompet", label: "Dompet & Kategori", icon: "account_balance_wallet" },
-  { href: "/laporan", label: "Laporan", icon: "pie_chart" },
-  { href: "/anggaran", label: "Anggaran", icon: "tune" },
-];
-
-const SECONDARY_NAV: NavItem[] = [
-  { href: "/pengaturan", label: "Pengaturan", icon: "settings" },
-  { href: "/bantuan", label: "Bantuan", icon: "help" },
-];
+import {
+  ACTIVE_ICON_STYLE,
+  isActivePath,
+  PRIMARY_NAV,
+  SECONDARY_NAV,
+  TELEGRAM_BOT_URL,
+} from "@/components/layout/nav-items";
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -53,7 +37,7 @@ export function Sidebar() {
 
         {/* Primary CTA: Catat di Telegram */}
         <a
-          href="https://t.me/BersamaFinanceBot"
+          href={TELEGRAM_BOT_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-all duration-200 active:scale-95 ambient-shadow"
@@ -65,11 +49,12 @@ export function Sidebar() {
         {/* Navigation Tabs */}
         <nav aria-label="Menu Utama" className="flex flex-col gap-1.5">
           {PRIMARY_NAV.map((item) => {
-            const active = pathname === item.href;
+            const active = isActivePath(pathname, item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={`flex items-center gap-3 py-2.5 pr-3 rounded-lg text-label-lg font-label-lg transition-all duration-200 active:scale-95 ${
                   active
                     ? "text-primary font-bold border-l-4 border-primary pl-3 bg-surface-container-low/60"
@@ -91,11 +76,12 @@ export function Sidebar() {
       {/* Footer Tab */}
       <div className="flex flex-col gap-1 pt-4 border-t border-outline-variant/40">
         {SECONDARY_NAV.map((item) => {
-          const active = pathname === item.href;
+          const active = isActivePath(pathname, item.href);
           return (
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={`flex items-center gap-3 py-2.5 px-3 rounded-lg text-label-lg font-label-lg transition-all duration-200 active:scale-95 ${
                 active
                   ? "text-primary font-bold border-l-4 border-primary pl-3 bg-surface-container-low/60"
