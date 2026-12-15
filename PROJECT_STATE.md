@@ -332,3 +332,30 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - Completed: semua fitur AI multi-transaksi + manage dompet/kategori/anggaran, dengan fallback rule-based saat Gemini unavailable.
 - Next: minta user mencoba lagi di Telegram.
 
+
+### Sesi 2026-12-15 (selesai) - Email, Rate Limit, Password Reset
+- `src/lib/rate-limit.ts` (baru): Generic rate limiter dengan in-memory fallback, support exponential backoff, dan `createRateLimitMiddleware` untuk Next.js middleware.
+- `src/actions/auth.ts`: Semua action auth (signIn, signUp, magic link, reset password, update password) sekarang pakai rate limit per IP.
+- `src/actions/password-reset.ts` (baru): `sendPasswordResetAction` + `updatePasswordAction` dengan rate limit dan toast message.
+- `src/app/auth/reset-password/page.tsx`: Form minta email reset password.
+- `src/app/auth/update-password/page.tsx`: Form set password baru setelah klik link email.
+- `src/components/auth/login-form.tsx`: Menambah link "Lupa password?" dan menampilkan pesan rate limit.
+- `src/components/auth/register-form.tsx`: Menampilkan pesan sukses dengan arahkan ke verifikasi email.
+- `src/app/auth/verify-email/page.tsx`: Halaman kirim ulang tautan verifikasi email.
+- `src/components/auth/email-verified-check.tsx`: Client component cek status verifikasi email.
+- `src/proxy.ts`: Tambah check `email_confirmed_at === null` untuk protected routes → redirect ke halaman verifikasi.
+- `src/app/auth/rate-limited/page.tsx`: Halaman countdown saat terlalu banyak permintaan.
+- `docs/email-templates.md`: Dokumentasi 4 template email brand Bersama untuk copy ke Supabase Dashboard (Confirm signup, Magic Link, Reset Password, Change Email).
+- `src/lib/rate-limit.ts`: Konfigurasi rate limit: Login 5/15min, Register 3/15min, Magic link 3/15min, Reset 3/15min, Update password 5/10min.
+
+### Work State
+- Completed: Semua 3 fitur diminta (Password Reset, Rate Limit Auth, Email Verified Check) + brand email templates.
+- Verified: `npm run typecheck`, `npm run lint`, `npm run build` semua lolos.
+- Deploy: Sudah siap untuk `GEMINI_WRITE_MODEL` di Vercel.
+
+### Next Move
+- Set `GEMINI_WRITE_MODEL="gemini-3.8-flash"` di Vercel Environment Variables (jika ingin model terpisah untuk write operations).
+- Atur SMTP di Supabase Dashboard (Authentication → Settings → SMTP Settings) sesuai template di `docs/email-templates.md`.
+- Test semua alur: register → email verify → login → reset password → update password.
+- Jika ada bug, buat issue di repo.
+
