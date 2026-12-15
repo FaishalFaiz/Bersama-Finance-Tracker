@@ -16,7 +16,10 @@ export function getApiKeys(): string[] {
     return multi.split(",").map((k) => k.trim()).filter(Boolean);
   }
   const single = process.env.GEMINI_API_KEY;
-  if (single) return [single];
+  if (single) {
+    // Bisa berupa satu key atau beberapa key dipisahkan koma
+    return single.split(",").map((k) => k.trim()).filter(Boolean);
+  }
   return [];
 }
 
