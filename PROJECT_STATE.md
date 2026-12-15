@@ -267,3 +267,10 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - Tambah `src/components/layout/mobile-nav.tsx`: header mobile (brand + tombol menu) + drawer geser berisi semua menu, CTA "Catat di Telegram", Pengaturan/Bantuan, dan Keluar. Drawer menutup otomatis saat rute berubah (tanpa setState di effect), backdrop bisa diklik, Escape menutup.
 - Tambah `src/components/layout/nav-items.ts` (sumber tunggal menu + `isActivePath` + URL bot) dan pakai di Sidebar + MobileNav.
 - `(dashboard)/layout.tsx` sekarang merender `<MobileNav />` di atas `<main>`.
+
+### Sesi 2026-12-15 (lanjutan 3) — Logo resmi
+- Akar masalah logo tidak tampil: `Brand` memakai `<use href="/logo-bersama.svg#561ad5a4da">`, padahal id itu milik `<clipPath>` di dalam file SVG — `<use>` ke clipPath tidak menggambar apa pun (dan external `<use>` juga tidak didukung Safari).
+- Tambah `src/components/ui/brand-mark.tsx`: logo resmi di-inline sebagai SVG (rect mint + tile emerald + tiga batang putih, geometri diambil dari clipPath asli). Punya tone `brand` dan `inverted` (tile putih + batang hijau untuk latar gelap).
+- `src/components/ui/brand.tsx`: pakai `BrandMark`, tambah prop `size`.
+- `src/components/layout/sidebar.tsx`: ikon `chat_bubble` lama diganti `Brand` resmi (ukuran 36).
+- `src/app/globals.css`: token `--color-brand-mint` (#c0edde) di luar `@theme` agar tidak di-purge Tailwind.

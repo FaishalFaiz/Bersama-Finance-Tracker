@@ -130,6 +130,12 @@
   --spacing-space-xl: 2.5rem;
 }
 
+/* Warna aksen logo resmi (public/logo-bersama.svg). Dideklarasikan di luar
+   @theme supaya Tailwind tidak menghapusnya saat purge variabel yang tak dipakai. */
+:root {
+  --color-brand-mint: #c0edde;
+}
+
 /* ============================================================
    Base elements
    ============================================================ */

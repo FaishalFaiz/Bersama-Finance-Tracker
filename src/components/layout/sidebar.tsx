@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOutAction } from "@/actions/auth";
+import { Brand } from "@/components/ui/brand";
 import { Icon } from "@/components/ui/icon";
 import {
   ACTIVE_ICON_STYLE,
@@ -19,21 +20,7 @@ export function Sidebar() {
     <aside className="hidden lg:flex docked left-0 h-full bg-surface-container-lowest shadow-sm flex-col justify-between w-64 px-4 py-6 shrink-0 z-20">
       <div className="flex flex-col gap-6">
         {/* Brand & User Header */}
-        <div className="flex items-center gap-3 px-2">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-container text-on-primary shadow-sm">
-              <Icon name="chat_bubble" filled className="text-[20px]" />
-            </div>
-            <div className="flex flex-col">
-              <span className="font-headline-sm text-headline-sm text-primary font-extrabold tracking-tight">
-                Bersama
-              </span>
-              <span className="font-caption text-caption text-on-surface-variant">
-                Keuangan Pribadi
-              </span>
-            </div>
-          </div>
-        </div>
+        <Brand href="/dashboard" className="px-2" size={36} />
 
         {/* Primary CTA: Catat di Telegram */}
         <a

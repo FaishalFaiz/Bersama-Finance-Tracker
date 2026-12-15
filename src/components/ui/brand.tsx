@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandMark } from "@/components/ui/brand-mark";
 import { cn } from "@/lib/utils/cn";
 
 interface BrandProps {
@@ -6,6 +7,8 @@ interface BrandProps {
   className?: string;
   compact?: boolean;
   inverted?: boolean;
+  /** Ukuran logo dalam px (wordmark mengikuti). */
+  size?: number;
 }
 
 export function Brand({
@@ -13,19 +16,19 @@ export function Brand({
   className,
   compact = false,
   inverted = false,
+  size = 42,
 }: BrandProps) {
   return (
-    <Link href={href} className={cn("group flex items-center gap-2.5", className)}>
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width={42}
-        height={42}
-        viewBox="0 0 315 315"
-        fill={inverted ? "currentColor" : "#10b981"}
-        className="group-hover:scale-105 transition-transform duration-200"
-      >
-        <use href="/logo-bersama.svg#561ad5a4da" />
-      </svg>
+    <Link
+      href={href}
+      aria-label={compact ? "Bersama" : undefined}
+      className={cn("group flex items-center gap-2.5", className)}
+    >
+      <BrandMark
+        tone={inverted ? "inverted" : "brand"}
+        className="transition-transform duration-200 group-hover:scale-105"
+        style={{ width: size, height: size }}
+      />
       {!compact && (
         <span
           className={cn(
