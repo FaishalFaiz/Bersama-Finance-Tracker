@@ -256,3 +256,8 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - Gemini 3.x mewajibkan content model dikirim balik apa adanya (`response.candidates[0].content`, berisi `thoughtSignature`) sebelum mengirim `functionResponse`; kalau tidak, API membalas 400 `missing a thought_signature`.
 - `savedMessage()` hanya menerima `{ type, amount, categoryName, occurredAt, balance, note? }`.
 - Deploy: commit `bb2c4f7` gagal typecheck di Vercel; `2e44013` sukses. Selalu jalankan `npm run typecheck` sebelum push.
+
+### Sesi 2026-12-15 (lanjutan) — Redesign halaman /web
+- `src/app/web/page.tsx` ditulis ulang: header dengan tombol Kembali (ke /pengaturan), judul + ikon, tiga state jelas (belum ada kode / kode aktif / sudah terhubung), langkah bernomor, kode besar + tombol salin, tombol utama "Buka Telegram & Kirim Kode" (deep link), tombol "Buat kode baru", dan catatan /putus yang lebih ringkas.
+- Kode tautan sekarang disimpan di URL (`/web?code=...`) setelah dibuat supaya refresh tidak membuat kode baru.
+- `src/components/telegram/copy-code.tsx`: tambah prop `label` dan `className` (pakai `cn`).
