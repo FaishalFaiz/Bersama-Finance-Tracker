@@ -785,11 +785,21 @@ export async function askFinanceAssistant(input: {
         const responses: Part[] = [];
         for (const call of calls) {
           if (!call.name) continue;
-          const outcome = await executeTool(
-            call.name,
-            (call.args ?? {}) as Record<string, unknown>,
-            input.userId,
-          );
+          let outcome: ToolOutcome;
+          try {
+            outcome = await executeTool(
+              call.name,
+              (call.args ?? {}) as Record<string, unknown>,
+              input.userId,
+            );
+          } catch (error) {
+            console.error("[gemini] tool execution failed", call.name, error);
+            outcome = {
+              page: "dashboard",
+              payload: { error: `Tool ${call.name} gagal dieksekusi` },
+              message: `⚠️ Maaf, saya gagal memproses "${call.name}". Coba lagi sebentar.`,
+            };
+          }
           usedPages.push(outcome.page);
 
           if (outcome.message) {
