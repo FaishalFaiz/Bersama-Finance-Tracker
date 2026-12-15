@@ -313,3 +313,22 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - Completed: semua fitur AI multi-transaksi + manage dompet/kategori/anggaran, dengan error handling yang lebih resilient.
 - Next: minta user mencoba lagi di Telegram ("buat dompet gopay", "buat anggaran makan 5jt", "dompet saya apa saja", dll).
 
+
+### Sesi 2026-12-15 (selesai) — Fix AI tidak bisa dihubungi + fallback rule-based
+- Masalah: `askFinanceAssistant` tetap return `{ ok: false }` saat Gemini API key invalid (401) di produksi → user lihat "Maaf, asisten AI sedang tidak bisa dihubungi."
+- `src/lib/gemini/client.ts`: `getApiKeys()` diexport; `withGeminiFallback` throw segera pada 401 (invalid key tidak akan sembuh dengan retry).
+- `src/lib/gemini/chat.ts`: cek API key tersedia sebelum memanggil Gemini; better error logging.
+- `src/lib/telegram/handle-message.ts`: try/catch di sekitar `askFinanceAssistant`; tambah fallback rule-based `handleManageFallback()` untuk manage intents (wallet/budget/category) yang BUTUH TANPA Gemini:
+  - "daftar dompet" / "dompet saya apa saja" → list dompet + saldo
+  - "buat dompet gopay [2jt]" → buat dompet
+  - "masukkan/tambah 2juta ke dompet Nikah" → tambah saldo dompet
+  - "buat anggaran makan 5jt" → buat anggaran
+  - "daftar anggaran" / "anggaran saya apa saja" → list kategori pengeluaran
+- `src/lib/telegram/manage.ts`: re-export `getWalletList`.
+- Deploy `1bd98c2` → Vercel ✅ Deployment has completed.
+- `npm run typecheck`, `npm run lint`, `npm run build` semua lolos.
+
+### Work State
+- Completed: semua fitur AI multi-transaksi + manage dompet/kategori/anggaran, dengan fallback rule-based saat Gemini unavailable.
+- Next: minta user mencoba lagi di Telegram.
+
