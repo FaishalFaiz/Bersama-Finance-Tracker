@@ -19,6 +19,12 @@ export function isFinanceQuestion(text: string): boolean {
   const value = text.toLowerCase().trim();
   if (!value) return false;
 
+  // Report keywords are never transaction entries, even when a month number
+  // ("laporan 2026-11") could look like a nominal.
+  if (/\b(laporan|ringkasan|rekap|recap|insight|analisa|analisis|statistik|grafik)\b/.test(value)) {
+    return true;
+  }
+
   const hasAmount = findAmount(value) !== null;
 
   // "?" + finance topic is almost always a question.
