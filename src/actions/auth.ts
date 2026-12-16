@@ -73,6 +73,25 @@ function friendlyError(message: string) {
   return "Terjadi kendala. Coba lagi sebentar lagi.";
 }
 
+/** Canonical origin for auth emails. Production URL wins; otherwise use the request host. */
+async function resolveAppOrigin(): Promise<string> {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "");
+  if (configured && !configured.includes("localhost")) {
+    return configured;
+  }
+
+  const headerStore = await headers();
+  const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host");
+  if (host) {
+    const proto =
+      headerStore.get("x-forwarded-proto") ??
+      (host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https");
+    return `${proto}://${host}`;
+  }
+
+  return configured ?? "http://localhost:3000";
+}
+
 /** Rate limit configs per action */
 const LOGIN_RL = { max: 5, windowMs: 15 * 60 * 1000 };
 const REGISTER_RL = { max: 3, windowMs: 15 * 60 * 1000 };
@@ -97,7 +116,7 @@ async function performRegister(
   password: string,
 ): Promise<AuthState> {
   const supabase = await createClient();
-  const origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
+  const origin = await resolveAppOrigin();
 
   const { data, error } = await supabase.auth.signUp({
     email,
@@ -121,7 +140,7 @@ async function performRegister(
 /** Internal: send magic link */
 async function performMagicLink(email: string): Promise<AuthState> {
   const supabase = await createClient();
-  const origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
+  const origin = await resolveAppOrigin();
 
   const { error } = await supabase.auth.signInWithOtp({
     email,
@@ -144,7 +163,7 @@ async function performMagicLink(email: string): Promise<AuthState> {
 /** Internal: send password reset */
 async function performPasswordReset(email: string): Promise<AuthState> {
   const supabase = await createClient();
-  const origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
+  const origin = await resolveAppOrigin();
 
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${origin}/auth/callback?next=/auth/update-password`,

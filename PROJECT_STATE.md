@@ -361,10 +361,16 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - Catatan: `npm run format:check` sudah gagal di 46 file lama (pre-existing), file baru sesi ini tidak termasuk.
 - Verified: `npm run typecheck`, `npm run lint`, `npm run build` lolos.
 
+### Sesi 2026-12-16 (lanjutan) - Site URL Supabase tertimpa URL preview Vercel
+- Penyebab: bukan Supabase, tapi integrasi Vercel↔Supabase yang menyinkronkan Auth URL Configuration setiap deployment (termasuk preview).
+- `src/actions/auth.ts`: `resolveAppOrigin()` baru — pakai `NEXT_PUBLIC_APP_URL` (non-localhost), fallback ke host request (`x-forwarded-host` + `x-forwarded-proto`) menggantikan fallback `http://localhost:3000` yang membuat tautan email tidak bisa dibuka dari deployment preview.
+- `docs/email-setup.md`: bagian "Kenapa Site URL Supabase berubah sendiri" + 3 pola Redirect URLs yang cukup (`localhost`, domain produksi, wildcard `https://*-<team-slug>.vercel.app/**`).
+- Rekomendasi konfigurasi: `NEXT_PUBLIC_APP_URL=https://bersama-bot.vercel.app` untuk **All Environments** di Vercel, karena Site URL hanya fallback dan tidak dipakai selama `emailRedirectTo` cocok dengan allow list.
+- Verified: `npm run typecheck`, `npm run lint`, `npm run build` lolos.
+
 ### Next Move
-- Isi SMTP dengan benar di Supabase Dashboard (Authentication → SMTP Settings), lalu jalankan `npm run smtp:test` untuk memastikan kredensial lolos sebelum mengetes signup lagi.
-- Allowlist `https://bersama-bot.vercel.app/auth/callback` dan `.../auth/callback?next=/auth/update-password` di Authentication → URL Configuration.
-- Paste template dari `docs/email-templates.md` ke Authentication → Email Templates.
+- Set `NEXT_PUBLIC_APP_URL` untuk All Environments di Vercel, lalu rapikan Redirect URLs (lihat `docs/email-setup.md`).
+- Isi SMTP Brevo dengan benar di Supabase Dashboard; uji dengan `npm run smtp:test`.
 - Set `GEMINI_WRITE_MODEL="gemini-3.8-flash"` di Vercel (opsional).
 - Hapus endpoint dev sebelum rilis: `src/app/api/dev-chat/route.ts`, `src/app/api/dev-manage/route.ts`.
 

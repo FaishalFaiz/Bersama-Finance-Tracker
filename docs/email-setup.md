@@ -110,6 +110,45 @@ Efeknya:
 
 Aktifkan kembali "Confirm email" setelah SMTP beres.
 
+## Kenapa Site URL Supabase berubah sendiri jadi URL preview Vercel?
+
+**Supabase tidak pernah mengubah Site URL sendiri.** Kalau nilainya berganti tiap push, ada yang menulisnya: hampir selalu **integrasi Vercel ↔ Supabase** yang dipasang di project Vercel. Setiap deployment (termasuk preview), integrasi itu menyinkronkan konfigurasi project — environment variables Supabase *dan* Auth URL Configuration (Site URL + Redirect URLs) — memakai URL deployment yang sedang jalan.
+
+Akibatnya: `https://bersama-bot.vercel.app` yang Anda set manual bisa tertimpa `https://bersama-finance-tracer-xxxx-faiz-faishal-nugrohos-projects.vercel.app` (URL preview).
+
+### Kunci: Site URL hanya *fallback*
+
+Menurut dokumentasi Supabase, Site URL dipakai **hanya jika** `redirectTo` tidak dikirim **atau** tidak cocok dengan allow list. Di aplikasi ini setiap alur auth mengirim `emailRedirectTo` eksplisit:
+
+```
+{origin}/auth/callback?next=/dashboard            (signup & magic link)
+{origin}/auth/callback?next=/auth/update-password (reset password)
+```
+
+Jadi selama `origin` benar dan URL-nya ada di allow list, **nilai Site URL tidak berpengaruh ke email yang dikirim**.
+
+### Perbaikan (cukup sekali, tidak perlu diulang)
+
+1. **Vercel → Settings → Environment Variables**: pastikan `NEXT_PUBLIC_APP_URL = https://bersama-bot.vercel.app` dan centang **All Environments** (Production + Preview + Development).
+
+   Dengan begitu, walaupun email dikirim dari deployment preview, tautannya tetap menunjuk ke domain produksi — akun user selalu bisa dipakai, tidak terikat deployment preview yang nanti hilang.
+
+   > Kalau variabel ini hanya di-set untuk Production, deployment preview akan jatuh ke fallback `http://localhost:3000` — dan tautan di email jadi tidak bisa dibuka. Kode di `src/actions/auth.ts` sekarang memakai host request sebagai fallback terakhir, tapi tetap lebih aman di-set eksplisit.
+
+2. **Template email**: biarkan memakai `{{ .ConfirmationURL }}` (sudah dipakai di `docs/email-templates.md`). Variabel itu otomatis mengikuti `redirectTo` yang dikirim aplikasi. Kalau ingin lebih eksplisit, Supabase menyarankan `{{ .RedirectTo }}/auth/callback?token_hash={{ .TokenHash }}&type=email` — route `/auth/callback` sudah mendukung `token_hash` + `type`.
+
+3. **Authentication → URL Configuration → Redirect URLs** — cukup 3 pola ini, tidak perlu ditambah manual tiap deploy:
+
+   ```
+   http://localhost:3000/**
+   https://bersama-bot.vercel.app/**
+   https://*-faiz-faishal-nugrohos-projects.vercel.app/**
+   ```
+
+   Pola wildcard terakhir adalah format resmi Supabase untuk preview Vercel (`https://*-<team-slug>.vercel.app/**`), jadi semua deployment preview otomatis diizinkan.
+
+4. **Kalau tetap ingin Site URL "dipaku"**: matikan sinkronisasi konfigurasi auth dari integrasi Vercel (Vercel → Integrations → Supabase → Manage → putuskan/ubah pengaturan project tersebut), atau biarkan saja — dengan poin 1–3 nilainya sudah tidak lagi menentukan.
+
 ## Cek cepat dari terminal
 
 Uji langsung endpoint signup (tanpa membuka web):
