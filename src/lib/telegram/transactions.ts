@@ -15,6 +15,12 @@ export interface CreateTransactionInput {
   type: TransactionType;
   amount: number;
   categoryId: string | null;
+  /**
+   * Dompet yang menanggung transaksi ini. Dompet adalah pembagian saldo, jadi
+   * pengeluaran/pemasukan yang punya wallet_id ikut menggeser saldo dompet
+   * lewat trigger `sync_wallet_balance`.
+   */
+  walletId?: string | null;
   merchant: string | null;
   description: string;
   occurredAt: Date;
@@ -57,6 +63,7 @@ async function insertTransaction(
       type: input.type,
       amount: input.amount,
       category_id: input.categoryId,
+      wallet_id: input.walletId ?? null,
       merchant: input.merchant,
       description: input.description,
       occurred_at: input.occurredAt.toISOString(),

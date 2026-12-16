@@ -5,7 +5,10 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import type { FormState } from "@/lib/form-state";
 import { findAmount } from "@/lib/parsers/amount";
+import { getLifetimeSummary, getWallets } from "@/lib/supabase/queries";
 import { createClient } from "@/lib/supabase/server";
+import { formatRupiah } from "@/lib/utils/format";
+import { checkWalletAllocation } from "@/lib/wallets/allocation";
 
 const walletSchema = z.object({
   name: z
@@ -21,6 +24,12 @@ const walletSchema = z.object({
 });
 
 const updateSchema = walletSchema.extend({ id: z.string().uuid() });
+
+const transferSchema = z.object({
+  from: z.string().uuid("Dompet asal tidak valid"),
+  to: z.string().uuid("Dompet tujuan tidak valid"),
+  amount: z.string().trim().min(1, "Nominal wajib diisi"),
+});
 
 function fieldErrorsOf(error: z.ZodError): Record<string, string[] | undefined> {
   return z.flattenError(error).fieldErrors;
@@ -74,6 +83,24 @@ export async function createWalletAction(
   const userId = await currentUserId();
   if (!userId) return { status: "error", message: "Sesi Anda sudah berakhir." };
 
+  const [lifetime, wallets] = await Promise.all([
+    getLifetimeSummary(userId),
+    getWallets(userId),
+  ]);
+  const allocated = wallets.reduce((sum, wallet) => sum + Number(wallet.balance), 0);
+  const allocation = checkWalletAllocation({
+    saldo: lifetime.balance,
+    allocatedByOthers: allocated,
+    requested: balance,
+  });
+  if (!allocation.ok) {
+    return {
+      status: "error",
+      message: allocation.message ?? "Saldo dompet melebihi saldo utama.",
+      fieldErrors: { balance: [allocation.message ?? "Melebihi saldo utama"] },
+    };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.from("wallets").insert({
     user_id: userId,
@@ -120,6 +147,33 @@ export async function updateWalletAction(
   const userId = await currentUserId();
   if (!userId) return { status: "error", message: "Sesi Anda sudah berakhir." };
 
+  const [lifetime, wallets] = await Promise.all([
+    getLifetimeSummary(userId),
+    getWallets(userId),
+  ]);
+  const current = wallets.find((wallet) => wallet.id === parsed.data.id);
+  if (!current) {
+    return { status: "error", message: "Dompet tidak ditemukan." };
+  }
+
+  const allocatedByOthers = wallets.reduce(
+    (sum, wallet) =>
+      wallet.id === current.id ? sum : sum + Number(wallet.balance),
+    0,
+  );
+  const allocation = checkWalletAllocation({
+    saldo: lifetime.balance,
+    allocatedByOthers,
+    requested: balance,
+  });
+  if (!allocation.ok) {
+    return {
+      status: "error",
+      message: allocation.message ?? "Saldo dompet melebihi saldo utama.",
+      fieldErrors: { balance: [allocation.message ?? "Melebihi saldo utama"] },
+    };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase
     .from("wallets")
@@ -137,6 +191,93 @@ export async function updateWalletAction(
 
   revalidateAll();
   return { status: "success", message: "Dompet diperbarui." };
+}
+
+/**
+ * Memindahkan saldo antar dompet. Total alokasi tidak berubah sehingga
+ * operasi ini tidak bisa membuat total dompet melebihi saldo utama.
+ */
+export async function transferWalletAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const parsed = transferSchema.safeParse({
+    from: formData.get("from"),
+    to: formData.get("to"),
+    amount: formData.get("amount"),
+  });
+
+  if (!parsed.success) {
+    return {
+      status: "error",
+      message: "Periksa kembali data pemindahan saldo.",
+      fieldErrors: fieldErrorsOf(parsed.error),
+    };
+  }
+  if (parsed.data.from === parsed.data.to) {
+    return {
+      status: "error",
+      message: "Pilih dua dompet yang berbeda.",
+      fieldErrors: { to: ["Dompet tujuan harus berbeda dari dompet asal"] },
+    };
+  }
+
+  const amount = parseBalance(formData.get("amount"));
+  if (!amount || amount <= 0) {
+    return {
+      status: "error",
+      message: "Nominal pemindahan tidak valid. Contoh: 500000 atau 500rb.",
+      fieldErrors: { amount: ["Nominal tidak valid"] },
+    };
+  }
+
+  const userId = await currentUserId();
+  if (!userId) return { status: "error", message: "Sesi Anda sudah berakhir." };
+
+  const wallets = await getWallets(userId);
+  const from = wallets.find((wallet) => wallet.id === parsed.data.from);
+  const to = wallets.find((wallet) => wallet.id === parsed.data.to);
+  if (!from || !to) {
+    return { status: "error", message: "Dompet tidak ditemukan." };
+  }
+
+  const fromBalance = Number(from.balance);
+  const toBalance = Number(to.balance);
+  if (fromBalance < amount) {
+    return {
+      status: "error",
+      message: `Saldo dompet "${from.name}" hanya ${formatRupiah(fromBalance)}. Tidak bisa memindahkan ${formatRupiah(amount)}.`,
+      fieldErrors: { amount: ["Melebihi saldo dompet asal"] },
+    };
+  }
+
+  const supabase = await createClient();
+  const { error: fromError } = await supabase
+    .from("wallets")
+    .update({ balance: fromBalance - amount })
+    .eq("id", from.id)
+    .eq("user_id", userId);
+  if (fromError) {
+    return { status: "error", message: "Gagal memindahkan saldo. Coba lagi." };
+  }
+
+  const { error: toError } = await supabase
+    .from("wallets")
+    .update({ balance: toBalance + amount })
+    .eq("id", to.id)
+    .eq("user_id", userId);
+  if (toError) {
+    // Kembalikan saldo dompet asal supaya dana tidak hilang.
+    await supabase
+      .from("wallets")
+      .update({ balance: fromBalance })
+      .eq("id", from.id)
+      .eq("user_id", userId);
+    return { status: "error", message: "Gagal memindahkan saldo. Coba lagi." };
+  }
+
+  revalidateAll();
+  return { status: "success", message: "Saldo berhasil dipindahkan." };
 }
 
 export async function deleteWalletAction(id: string): Promise<FormState> {

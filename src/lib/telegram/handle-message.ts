@@ -17,11 +17,13 @@ import {
   createCategory,
   createWallet,
   getCategoryList,
-  getWalletList,
+  getWalletSnapshot,
   requestDeleteBudget,
   requestDeleteCategory,
   requestDeleteWallet,
+  resolveWalletForTransaction,
   setBudget,
+  transferBetweenWallets,
   updateCategory,
   updateWallet,
 } from "@/lib/telegram/manage";
@@ -69,6 +71,8 @@ import {
 } from "@/lib/telegram/transactions";
 import { getDailyAiLimit, getWriteModel } from "@/lib/gemini/client";
 import { currentMonthRange, parseMonthArgument } from "@/lib/utils/period";
+import { formatRupiah, formatRupiahBalance } from "@/lib/utils/format";
+import { extractWalletHint } from "@/lib/wallets/hint";
 import type { TelegramMessage } from "@/lib/telegram/types";
 import type { TransactionType } from "@/types/database";
 
@@ -133,6 +137,10 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
   }
 
   const categories = await loadCategoriesForUser(account.userId);
+  const wallet = await resolveWalletForTransaction(
+    account.userId,
+    extractWalletHint(text),
+  );
 
   // ── Fast path ──────────────────────────────────────────────────────────
   // "makan 34K" / "gaji 5jt": explicit amount, a clear expense/income
@@ -154,6 +162,7 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
       type: parsed.type,
       amount: parsed.amount,
       categoryId: simpleCategory.id,
+      walletId: wallet?.id ?? null,
       merchant: parsed.merchant,
       description: parsed.description,
       occurredAt: parsed.occurredAt,
@@ -195,6 +204,7 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
     type: outcome.type,
     amount: parsed.amount,
     categoryId: outcome.categoryId,
+    walletId: wallet?.id ?? null,
     merchant: outcome.merchant,
     description: parsed.description,
     occurredAt: parsed.occurredAt,
@@ -331,19 +341,29 @@ async function handleRuleBasedFinance(
 
   // ── Daftar dompet ─────────────────────────────────────────────────────
   if (/\b(daftar dompet|dompet saya apa saja|dompet apa saja)\b/.test(value)) {
-    const wallets = await getWalletList(userId);
-    if (wallets.length === 0) {
+    const snapshot = await getWalletSnapshot(userId);
+    if (snapshot.wallets.length === 0) {
       await sendMessage(
         chatId,
         "📭 Kamu belum punya dompet. Buat dulu, misalnya: buat dompet Nikah 2jt.",
       );
       return true;
     }
-    const lines = wallets.map(
-      (w) =>
-        `• ${w.name}: ${w.balance ? `Rp ${w.balance.toLocaleString("id-ID")}` : "Rp 0"}`,
+    const lines = snapshot.wallets.map(
+      (wallet) => `• ${wallet.name}: ${formatRupiah(wallet.balance)}`,
     );
-    await sendMessage(chatId, ["💰 Dompet kamu:", "", ...lines].join("\n"));
+    const summary = [
+      `💰 Saldo utama: ${formatRupiahBalance(snapshot.saldo)}`,
+      `📦 Terbagi ke dompet: ${formatRupiah(snapshot.allocated)}`,
+      `🕳️ Belum dialokasikan: ${formatRupiahBalance(snapshot.unallocated)}`,
+    ];
+    if (snapshot.unallocated < 0) {
+      summary.push(
+        "",
+        "⚠️ Total dompet melebihi saldo utama. Kurangi saldo salah satu dompet.",
+      );
+    }
+    await sendMessage(chatId, [...summary, "", "Dompet kamu:", ...lines].join("\n"));
     return true;
   }
 
@@ -382,6 +402,29 @@ async function handleRuleBasedFinance(
       return true;
     }
     const result = await updateWallet(userId, { name, addBalance: match.amount });
+    await sendMessage(chatId, result.message);
+    return true;
+  }
+
+  // ── Pindahkan saldo antar dompet: "pindahkan 500rb dari dompet A ke dompet B" ──
+  const transferMatch = value.match(
+    /^(?:pindahkan|pindah|transfer|alihkan)\s+(.+?)\s+dari\s+dompet\s+(.+?)\s+ke\s+dompet\s+(.+)$/,
+  );
+  if (transferMatch) {
+    const { findAmount } = await import("@/lib/parsers/amount");
+    const amount = findAmount(transferMatch[1]);
+    if (!amount) {
+      await sendMessage(
+        chatId,
+        "⚠️ Nominal tidak valid. Contoh: pindahkan 500rb dari dompet Harian ke dompet Nikah.",
+      );
+      return true;
+    }
+    const result = await transferBetweenWallets(userId, {
+      from: cleanNameForWallet(transferMatch[2]),
+      to: cleanNameForWallet(transferMatch[3]),
+      amount: amount.amount,
+    });
     await sendMessage(chatId, result.message);
     return true;
   }
@@ -456,6 +499,7 @@ async function handleBatchMessage(
     description: string;
     categoryId: string | null;
     categoryName: string | null;
+    walletId: string | null;
     confidence: number | null;
     source: "rule" | "ai" | "fallback";
     degraded?: "quota" | "error" | "invalid";
@@ -480,6 +524,7 @@ async function handleBatchMessage(
       description: segment.text,
       categoryId: clear?.id ?? null,
       categoryName: clear?.name ?? null,
+      walletId: null,
       confidence: null,
       source: "rule",
       autoConfirm: Boolean(clear),
@@ -517,6 +562,16 @@ async function handleBatchMessage(
     });
   }
 
+  // Dompet disebut di item mana pun ("dari dompet Harian") dipetakan ke dompet
+  // yang benar-benar ada; kalau tidak yakin, biarkan transaksi tanpa dompet.
+  for (const item of prepared) {
+    const wallet = await resolveWalletForTransaction(
+      userId,
+      extractWalletHint(item.text),
+    );
+    item.walletId = wallet?.id ?? null;
+  }
+
   try {
     const confirmed = prepared.filter((item) => item.autoConfirm);
     for (const item of confirmed) {
@@ -525,6 +580,7 @@ async function handleBatchMessage(
         type: item.type,
         amount: item.amount,
         categoryId: item.categoryId,
+        walletId: item.walletId,
         merchant: item.merchant,
         description: item.description,
         occurredAt: item.occurredAt,
@@ -562,6 +618,7 @@ async function handleBatchMessage(
         type: item.type,
         amount: item.amount,
         categoryId: item.categoryId,
+        walletId: item.walletId,
         merchant: item.merchant,
         description: item.description,
         occurredAt: item.occurredAt,
@@ -630,6 +687,10 @@ async function handlePhotoMessage(
   }
 
   const categories = await loadCategoriesForUser(account.userId);
+  const wallet = await resolveWalletForTransaction(
+    account.userId,
+    extractWalletHint(message.caption ?? ""),
+  );
   const receipt = await extractReceipt({
     base64: download.base64,
     mimeType: download.mimeType,
@@ -651,6 +712,7 @@ async function handlePhotoMessage(
         type: receipt.type,
         amount: receipt.amount,
         categoryId: receipt.categoryId,
+        walletId: wallet?.id ?? null,
         merchant: receipt.merchant,
         description: message.caption?.trim().slice(0, 120) || "Foto struk",
         occurredAt: receipt.occurredAt,
@@ -688,6 +750,7 @@ async function handlePhotoMessage(
       type: receipt.type,
       amount: receipt.amount,
       categoryId: receipt.categoryId,
+      walletId: wallet?.id ?? null,
       merchant: receipt.merchant as string | null,
       description: message.caption?.trim().slice(0, 120) || "Foto struk",
       occurredAt: receipt.occurredAt,

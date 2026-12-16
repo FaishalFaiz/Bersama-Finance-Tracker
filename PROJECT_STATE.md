@@ -387,3 +387,20 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - Dihapus: `src/components/ui/{card,button,input}.tsx` (tidak dipakai lagi), `src/components/auth/email-verified-check.tsx` (broken; gate verifikasi sudah di `proxy.ts`).
 - Verified: `npm run typecheck`, `npm run lint`, `npm run build` lolos; semua halaman auth balas 200 dengan shell brand.
 
+### Sesi 2026-12-16 (selesai) - Dompet = pembagian saldo utama
+- Model baru: **saldo utama** = pemasukan − pengeluaran seluruh transaksi `confirmed`; **dompet** hanya pembagian dari angka itu sehingga total dompet tidak boleh melebihi saldo. Sisa ditampilkan sebagai "Belum dialokasikan".
+- `supabase/schema.sql` + `supabase/migrations/20261216000000_wallet_allocation.sql` (baru): fungsi `wallet_effect()`, trigger `sync_wallet_balance` pada `transactions` (insert/update/delete, termasuk pending → confirmed), `user_lifetime_summary()`, dan `recalculate_wallet_balances()` untuk memperbaiki data lama.
+- `src/lib/wallets/allocation.ts` (baru): `buildAllocationState()`, `maxAllocatable()`, `checkWalletAllocation()` dengan pesan error bahasa Indonesia.
+- `src/lib/wallets/hint.ts` (baru): `extractWalletHint()` membaca "dari dompet Harian" / "ke dompet Gajian"; dipakai `handle-message.ts` untuk mengisi `transactions.wallet_id` (single, batch, dan foto struk). Tanpa sebutan dompet & hanya punya 1 dompet → otomatis memakai dompet itu.
+- `src/lib/telegram/transactions.ts`: `CreateTransactionInput.walletId` diteruskan ke kolom `wallet_id`; saldo dompet bergerak otomatis lewat trigger DB.
+- `src/lib/telegram/manage.ts`: `createWallet`/`updateWallet` menolak alokasi > sisa saldo; baru `getWalletSnapshot()` (saldo, terbagi, belum dialokasikan) dan `transferBetweenWallets()` (pindah saldo antar dompet, saldo asal harus cukup, total tidak berubah).
+- Bot: "daftar dompet" menampilkan saldo utama + terbagi + belum dialokasikan; pola baru "pindahkan 500rb dari dompet A ke dompet B"; tool AI baru `transfer_wallet`; `get_wallets` mengembalikan `saldo_utama`/`belum_dialokasikan`.
+- Web `/dompet`: kartu Saldo Utama (terbagi + belum dialokasikan, peringatan bila over-allocated), form dompet menampilkan batas maksimal, dan modal "Pindahkan Saldo" (`transferWalletAction` di `src/actions/wallets.ts`).
+- **Wajib dijalankan sekali di Supabase SQL Editor**: migration di atas (atau ulangi `supabase/schema.sql` yang idempoten) lalu `select public.recalculate_wallet_balances('<user_id>')` bila saldo dompet lama perlu diselaraskan dengan transaksi.
+- Verified: `npm run typecheck`, `npm run lint`, `npm run build` lolos.
+
+### Next Move
+- Jalankan migration dompet di Supabase, uji: catat pemasukan 5jt → buat Dompet 1 2,5jt → Dompet 2 2,5jt → pengeluaran "makan 50rb dari dompet Harian" → cek saldo dompet turun dan total tetap ≤ saldo utama.
+- Hapus endpoint dev sebelum rilis: `src/app/api/dev-chat/route.ts`, `src/app/api/dev-manage/route.ts`.
+
+

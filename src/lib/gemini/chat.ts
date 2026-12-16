@@ -8,10 +8,12 @@ import {
   createCategory,
   createWallet,
   getCategoryList,
+  getWalletSnapshot,
   requestDeleteBudget,
   requestDeleteCategory,
   requestDeleteWallet,
   setBudget,
+  transferBetweenWallets,
   updateCategory,
   updateWallet,
   type PendingDelete,
@@ -49,7 +51,8 @@ Aturan wajib:
 - Untuk pertanyaan tentang keuangan pengguna (laporan, saldo, anggaran, dompet, transaksi,
   kategori, insight, saran hemat), WAJIB panggil tool yang sesuai lebih dulu.
 - "Saldo" tanpa kata dompet = pemasukan - pengeluaran bulan itu (pakai get_report).
-  "Dompet" = alokasi dana pengguna (pakai get_wallets).
+  "Dompet" = bagian dari saldo utama (pakai get_wallets). Total dompet tidak boleh
+  melebihi saldo utama; sisanya disebut "belum dialokasikan".
 - Jangan pernah mengarang angka. Kalau data kosong, katakan datanya belum ada.
 - Setelah tool mengembalikan data, jawab dengan angka asli dari tool tersebut.
 - Tulis nominal sebagai "Rp12.500" (tanpa desimal).
@@ -66,6 +69,8 @@ Mengubah data (dompet, kategori, anggaran):
   dulu supaya tidak membuat duplikat.
 - "masukkan/tambah 2jt ke dompet X" atau "isi dompet X 2jt" = update_wallet dengan
   add_balance (menambah saldo). "saldo dompet X jadi 2jt" = update_wallet dengan balance.
+- "pindahkan/transfer 500rb dari dompet X ke dompet Y" = transfer_wallet. Saldo dompet
+  hanya boleh dipindah, tidak boleh melebihi saldo utama.
 - "buat/ubah anggaran makan 5jt" = set_budget (membuat atau memperbarui batas bulan itu).
 - Tool yang mengubah data mengembalikan field "message"; salin isi field itu apa adanya
   sebagai jawabanmu, tanpa menambah angka, janji, atau langkah lain.
@@ -187,7 +192,8 @@ const TOOL_DECLARATIONS = [
         name: { type: "string", description: "Nama dompet, mis. 'Nikah'." },
         balance: {
           type: "number",
-          description: "Saldo awal dalam rupiah. Default 0.",
+          description:
+            "Saldo awal dalam rupiah. Default 0. Tidak boleh melebihi saldo utama yang belum dialokasikan.",
         },
         description: {
           type: "string",
@@ -211,7 +217,8 @@ const TOOL_DECLARATIONS = [
         new_name: { type: "string", description: "Nama baru dompet. Opsional." },
         balance: {
           type: "number",
-          description: "Saldo baru (menggantikan saldo lama). Opsional.",
+          description:
+            "Saldo baru (menggantikan saldo lama). Opsional. Total semua dompet tidak boleh melebihi saldo utama.",
         },
         add_balance: {
           type: "number",
@@ -221,6 +228,20 @@ const TOOL_DECLARATIONS = [
         description: { type: "string", description: "Deskripsi baru. Opsional." },
       },
       required: ["name"],
+    },
+  },
+  {
+    name: "transfer_wallet",
+    description:
+      "Memindahkan saldo antar dompet milik pengguna. Contoh: 'pindahkan 500rb dari dompet Harian ke dompet Nikah'. Total alokasi tetap, jadi tidak melebihi saldo utama.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "Nama dompet asal." },
+        to: { type: "string", description: "Nama dompet tujuan." },
+        amount: { type: "number", description: "Nominal yang dipindahkan dalam rupiah." },
+      },
+      required: ["from", "to", "amount"],
     },
   },
   {
@@ -516,26 +537,17 @@ async function getTransactionsTool(userId: string, args: Record<string, unknown>
 }
 
 async function getWalletsTool(userId: string) {
-  const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from("wallets")
-    .select("name, description, balance")
-    .eq("user_id", userId)
-    .order("sort_order", { ascending: true });
-  if (error) throw error;
-
-  const wallets = (data ?? []).map((wallet) => ({
-    name: wallet.name,
-    description: wallet.description,
-    balance: Number(wallet.balance),
-  }));
+  const snapshot = await getWalletSnapshot(userId);
 
   return {
     page: "dompet" as WebPage,
     payload: {
-      count: wallets.length,
-      total_balance: wallets.reduce((sum, wallet) => sum + wallet.balance, 0),
-      wallets,
+      count: snapshot.wallets.length,
+      saldo_utama: snapshot.saldo,
+      terbagi_ke_dompet: snapshot.allocated,
+      belum_dialokasikan: snapshot.unallocated,
+      total_balance: snapshot.allocated,
+      wallets: snapshot.wallets,
     },
   };
 }
@@ -627,6 +639,16 @@ async function updateWalletTool(userId: string, args: Record<string, unknown>) {
   return writeOutcome("dompet", outcome);
 }
 
+async function transferWalletTool(userId: string, args: Record<string, unknown>) {
+  const amount = Number(args.amount);
+  const outcome = await transferBetweenWallets(userId, {
+    from: String(args.from ?? ""),
+    to: String(args.to ?? ""),
+    amount: Number.isFinite(amount) ? amount : 0,
+  });
+  return writeOutcome("dompet", outcome);
+}
+
 async function deleteWalletTool(userId: string, args: Record<string, unknown>) {
   const { outcome, pending } = await requestDeleteWallet(
     userId,
@@ -705,6 +727,8 @@ async function executeTool(
       return createWalletTool(userId, args);
     case "update_wallet":
       return updateWalletTool(userId, args);
+    case "transfer_wallet":
+      return transferWalletTool(userId, args);
     case "delete_wallet":
       return deleteWalletTool(userId, args);
     case "create_category":

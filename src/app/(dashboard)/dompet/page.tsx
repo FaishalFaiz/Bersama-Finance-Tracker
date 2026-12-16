@@ -8,13 +8,15 @@ import { requireUser } from "@/lib/auth";
 import {
   getBudgets,
   getCategories,
+  getLifetimeSummary,
   getTransactions,
   getWallets,
 } from "@/lib/supabase/queries";
 import { isSchemaMissing } from "@/lib/supabase/errors";
 import { cn } from "@/lib/utils/cn";
-import { formatRupiah } from "@/lib/utils/format";
+import { formatRupiah, formatRupiahBalance } from "@/lib/utils/format";
 import { currentMonthRange } from "@/lib/utils/period";
+import { buildAllocationState } from "@/lib/wallets/allocation";
 import type { Budget, Category, Transaction, Wallet } from "@/types/database";
 
 export const metadata: Metadata = {
@@ -81,14 +83,22 @@ async function DompetServerContent() {
   let categories: Category[];
   let transactions: Transaction[];
   let budgets: Budget[];
+  let saldoUtama: number;
 
   try {
-    [wallets, categories, transactions, budgets] = await Promise.all([
-      getWallets(user.id),
-      getCategories(user.id),
-      getTransactions(user.id, undefined, 100),
-      getBudgets(user.id),
-    ]);
+    const [walletRows, categoryRows, transactionRows, budgetRows, lifetime] =
+      await Promise.all([
+        getWallets(user.id),
+        getCategories(user.id),
+        getTransactions(user.id, undefined, 100),
+        getBudgets(user.id),
+        getLifetimeSummary(user.id),
+      ]);
+    wallets = walletRows;
+    categories = categoryRows;
+    transactions = transactionRows;
+    budgets = budgetRows;
+    saldoUtama = lifetime.balance;
   } catch (error) {
     if (isSchemaMissing(error as { code?: string; message?: string })) {
       return null;
@@ -103,6 +113,7 @@ async function DompetServerContent() {
   });
 
   const totalBalance = wallets.reduce((sum, w) => sum + Number(w.balance), 0);
+  const allocation = buildAllocationState(saldoUtama, totalBalance);
 
   const expenseByCategory = new Map<string, number>();
   for (const tx of monthTransactions) {
@@ -141,7 +152,7 @@ async function DompetServerContent() {
           Dompet & Kategori
         </h1>
         <p className="font-caption text-caption text-on-surface-variant">
-          Kelola dompet, kategori, dan alokasi dana Anda
+          Dompet adalah pembagian dari saldo utama Anda
         </p>
       </div>
 
@@ -149,21 +160,59 @@ async function DompetServerContent() {
         <div className="flex items-center justify-between">
           <div>
             <p className="font-caption text-caption text-on-surface-variant">
-              Total Saldo Dompet
+              Saldo Utama
             </p>
             <h2 className="font-headline-lg text-headline-lg text-on-surface tabular-nums tracking-tight">
-              {formatRupiah(totalBalance)}
+              {formatRupiahBalance(allocation.saldo)}
             </h2>
+            <p className="font-caption text-caption text-on-surface-variant mt-1">
+              Pemasukan dikurangi pengeluaran dari seluruh transaksi
+            </p>
           </div>
           <div className="bg-primary-container text-on-primary flex h-12 w-12 shrink-0 items-center justify-center rounded-full">
             <Icon name="account_balance_wallet" className="text-[24px]" />
           </div>
         </div>
+
+        <div className="border-outline-variant/40 mt-5 grid grid-cols-2 gap-3 border-t pt-4">
+          <div>
+            <p className="font-caption text-caption text-on-surface-variant">
+              Terbagi ke dompet
+            </p>
+            <p className="font-title-md text-title-md text-on-surface tabular-nums">
+              {formatRupiah(allocation.allocated)}
+            </p>
+          </div>
+          <div>
+            <p className="font-caption text-caption text-on-surface-variant">
+              Belum dialokasikan
+            </p>
+            <p
+              className={cn(
+                "font-title-md text-title-md tabular-nums",
+                allocation.overAllocated ? "text-error" : "text-primary",
+              )}
+            >
+              {formatRupiahBalance(allocation.unallocated)}
+            </p>
+          </div>
+        </div>
+
+        {allocation.overAllocated && (
+          <p className="font-caption text-caption text-error mt-3">
+            Total dompet melebihi saldo utama. Kurangi saldo salah satu dompet supaya
+            tidak ada dana yang terhitung dua kali.
+          </p>
+        )}
       </div>
 
       <section className="grid grid-cols-1 gap-gutter lg:grid-cols-12">
         <div className="lg:col-span-8">
-          <WalletManager wallets={wallets} totalBalance={totalBalance} />
+          <WalletManager
+            wallets={wallets}
+            saldo={allocation.saldo}
+            unallocated={Math.max(0, allocation.unallocated)}
+          />
         </div>
 
         <div className="flex flex-col gap-gutter lg:col-span-4">

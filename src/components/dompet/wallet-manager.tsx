@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import {
   createWalletAction,
   deleteWalletAction,
+  transferWalletAction,
   updateWalletAction,
 } from "@/actions/wallets";
 import { ConfirmDeleteModal } from "@/components/ui/confirm-delete-modal";
@@ -15,11 +16,111 @@ import { initialFormState } from "@/lib/form-state";
 import { formatRupiah } from "@/lib/utils/format";
 import type { Wallet } from "@/types/database";
 
+const selectClass =
+  "border-outline-variant/60 bg-surface-container-lowest font-body-md text-body-md text-on-surface focus:border-primary-container focus:ring-primary-container/10 w-full rounded-xl border px-4 py-3 shadow-sm transition-colors focus:ring-4 focus:outline-none";
+
+function TransferForm({
+  wallets,
+  onDone,
+}: {
+  wallets: Wallet[];
+  onDone: () => void;
+}) {
+  const [state, formAction, pending] = useActionState(
+    transferWalletAction,
+    initialFormState,
+  );
+  const [fromId, setFromId] = useState(wallets[0]?.id ?? "");
+
+  useEffect(() => {
+    if (state.status === "success") onDone();
+  }, [state.status, onDone]);
+
+  const source = wallets.find((wallet) => wallet.id === fromId);
+  const targets = wallets.filter((wallet) => wallet.id !== fromId);
+
+  return (
+    <form action={formAction} className="space-y-4">
+      {state.status === "error" && state.message && (
+        <p className="bg-error-container/40 text-on-error-container rounded-lg px-3 py-2 font-caption text-caption">
+          {state.message}
+        </p>
+      )}
+
+      <div className="space-y-1.5">
+        <label
+          htmlFor="transfer-from"
+          className="font-label-lg text-label-lg text-on-surface"
+        >
+          Dari dompet
+        </label>
+        <select
+          id="transfer-from"
+          name="from"
+          value={fromId}
+          onChange={(event) => setFromId(event.target.value)}
+          className={selectClass}
+        >
+          {wallets.map((wallet) => (
+            <option key={wallet.id} value={wallet.id}>
+              {wallet.name} · {formatRupiah(Number(wallet.balance))}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="space-y-1.5">
+        <label
+          htmlFor="transfer-to"
+          className="font-label-lg text-label-lg text-on-surface"
+        >
+          Ke dompet
+        </label>
+        <select
+          key={fromId}
+          id="transfer-to"
+          name="to"
+          defaultValue={targets[0]?.id ?? ""}
+          className={selectClass}
+        >
+          {targets.map((wallet) => (
+            <option key={wallet.id} value={wallet.id}>
+              {wallet.name} · {formatRupiah(Number(wallet.balance))}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <Field
+        label="Nominal"
+        name="amount"
+        placeholder="Mis. 500000 atau 500rb"
+        icon="swap_horiz"
+        inputMode="numeric"
+        error={state.fieldErrors?.amount}
+        hint={
+          source
+            ? `Saldo ${source.name}: ${formatRupiah(Number(source.balance))}. Tidak mengubah total saldo.`
+            : undefined
+        }
+        required
+      />
+
+      <SubmitButton pending={pending} icon="swap_horiz">
+        Pindahkan Saldo
+      </SubmitButton>
+    </form>
+  );
+}
+
 function WalletForm({
   wallet,
+  maxBalance,
   onDone,
 }: {
   wallet?: Wallet;
+  /** Sisa saldo utama yang belum dialokasikan ke dompet lain. */
+  maxBalance: number;
   onDone: () => void;
 }) {
   const action = wallet ? updateWalletAction : createWalletAction;
@@ -28,6 +129,8 @@ function WalletForm({
   useEffect(() => {
     if (state.status === "success") onDone();
   }, [state.status, onDone]);
+
+  const allowance = wallet ? maxBalance + Number(wallet.balance) : maxBalance;
 
   return (
     <form action={formAction} className="space-y-4">
@@ -59,14 +162,14 @@ function WalletForm({
         maxLength={120}
       />
       <Field
-        label="Saldo"
+        label="Saldo dompet"
         name="balance"
         placeholder="Mis. 250000 atau 2jt"
         defaultValue={wallet ? String(wallet.balance) : ""}
         icon="payments"
         inputMode="numeric"
         error={state.fieldErrors?.balance}
-        hint="Boleh tulis 250000, 250.000, atau 2jt."
+        hint={`Maksimal ${formatRupiah(allowance)} dari sisa saldo yang belum dialokasikan. Boleh tulis 250000, 250.000, atau 2jt.`}
         required
       />
 
@@ -79,12 +182,17 @@ function WalletForm({
 
 export function WalletManager({
   wallets,
-  totalBalance,
+  saldo,
+  unallocated,
 }: {
   wallets: Wallet[];
-  totalBalance: number;
+  /** Saldo utama (pemasukan - pengeluaran). */
+  saldo: number;
+  /** Sisa saldo yang belum dibagi ke dompet mana pun. */
+  unallocated: number;
 }) {
   const [formOpen, setFormOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const [editing, setEditing] = useState<Wallet | undefined>(undefined);
   const [deleting, setDeleting] = useState<Wallet | undefined>(undefined);
   const [formKey, setFormKey] = useState(0);
@@ -114,24 +222,39 @@ export function WalletManager({
             Dompet Saya
           </h2>
           <p className="font-caption text-caption text-on-surface-variant">
-            Alokasi dana Anda di setiap dompet
+            Pembagian dari saldo utama · belum dialokasikan{" "}
+            <span className="text-on-surface font-semibold tabular-nums">
+              {formatRupiah(unallocated)}
+            </span>
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="bg-primary-fixed/50 font-label-md text-label-md text-on-primary-fixed-variant hover:bg-primary-fixed inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors"
-        >
-          <Icon name="add" className="text-[16px]" />
-          <span>Tambah Dompet</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {wallets.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => setTransferOpen(true)}
+              className="text-on-surface-variant border-outline-variant/60 hover:bg-surface-container-low font-label-md text-label-md inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 transition-colors"
+            >
+              <Icon name="swap_horiz" className="text-[16px]" />
+              <span>Pindahkan</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openCreate}
+            className="bg-primary-fixed/50 font-label-md text-label-md text-on-primary-fixed-variant hover:bg-primary-fixed inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors"
+          >
+            <Icon name="add" className="text-[16px]" />
+            <span>Tambah Dompet</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-gutter md:grid-cols-3">
         {wallets.length > 0 ? (
           wallets.map((wallet) => {
-            const percentOfTotal =
-              totalBalance > 0 ? (Number(wallet.balance) / totalBalance) * 100 : 0;
+            const percentOfSaldo =
+              saldo > 0 ? (Number(wallet.balance) / saldo) * 100 : 0;
 
             return (
               <div
@@ -181,7 +304,7 @@ export function WalletManager({
                     {formatRupiah(Number(wallet.balance))}
                   </span>
                   <span className="font-caption text-caption text-on-surface-variant tabular-nums">
-                    {percentOfTotal.toFixed(0)}% dari total
+                    {percentOfSaldo.toFixed(0)}% dari saldo
                   </span>
                 </div>
               </div>
@@ -203,11 +326,19 @@ export function WalletManager({
       </div>
 
       <Modal
+        open={transferOpen}
+        onClose={() => setTransferOpen(false)}
+        title="Pindahkan Saldo"
+      >
+        <TransferForm wallets={wallets} onDone={() => setTransferOpen(false)} />
+      </Modal>
+
+      <Modal
         open={formOpen}
         onClose={closeForm}
         title={editing ? "Ubah Dompet" : "Tambah Dompet"}
       >
-        <WalletForm key={formKey} wallet={editing} onDone={closeForm} />
+        <WalletForm key={formKey} wallet={editing} maxBalance={unallocated} onDone={closeForm} />
       </Modal>
 
       {deleting && (

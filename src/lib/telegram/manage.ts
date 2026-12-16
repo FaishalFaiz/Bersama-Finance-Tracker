@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { loadCategoriesForUser } from "@/lib/telegram/transactions";
 import { wibDateKey } from "@/lib/utils/datetime";
 import { formatRupiah } from "@/lib/utils/format";
+import { checkWalletAllocation } from "@/lib/wallets/allocation";
 import {
   currentMonthRange,
   parseMonthArgument,
@@ -96,6 +97,47 @@ export async function getWalletList(userId: string): Promise<Array<{ name: strin
   return wallets.map((wallet) => ({ name: wallet.name, balance: wallet.balance }));
 }
 
+/**
+ * Saldo utama = pemasukan − pengeluaran sepanjang waktu. Dompet hanya boleh
+ * membagi angka ini, tidak boleh melebihinya.
+ */
+export async function lifetimeBalance(userId: string): Promise<number> {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("type, amount")
+    .eq("user_id", userId)
+    .eq("status", "confirmed");
+  if (error) throw error;
+
+  let balance = 0;
+  for (const row of data ?? []) {
+    balance += row.type === "income" ? Number(row.amount) : -Number(row.amount);
+  }
+  return balance;
+}
+
+/**
+ * Dompet yang dipakai untuk sebuah transaksi: dompet yang disebut pengguna,
+ * atau satu-satunya dompet miliknya. `null` berarti transaksi tidak mengubah
+ * saldo dompet mana pun (hanya memakai bagian "belum dialokasikan").
+ */
+export async function resolveWalletForTransaction(
+  userId: string,
+  hint?: string | null,
+): Promise<{ id: string; name: string } | null> {
+  const wallets = await loadWallets(userId);
+  if (wallets.length === 0) return null;
+
+  const name = hint?.trim();
+  if (name) {
+    const match = matchWallet(wallets, name);
+    return match ? { id: match.id, name: match.name } : null;
+  }
+
+  return wallets.length === 1 ? { id: wallets[0].id, name: wallets[0].name } : null;
+}
+
 export async function createWallet(
   userId: string,
   input: { name: string; balance?: number | null; description?: string | null },
@@ -112,6 +154,17 @@ export async function createWallet(
   const balance = positiveAmount(input.balance ?? 0);
   if (balance === null) {
     return { ok: false, message: "Nominal saldo dompet tidak valid." };
+  }
+
+  const saldo = await lifetimeBalance(userId);
+  const allocated = wallets.reduce((sum, item) => sum + item.balance, 0);
+  const allocation = checkWalletAllocation({
+    saldo,
+    allocatedByOthers: allocated,
+    requested: balance,
+  });
+  if (!allocation.ok) {
+    return { ok: false, message: allocation.message ?? "Saldo dompet melebihi saldo utama." };
   }
 
   const supabase = createAdminClient();
@@ -192,6 +245,25 @@ export async function updateWallet(
     };
   }
 
+  if (patch.balance !== undefined) {
+    const saldo = await lifetimeBalance(userId);
+    const allocatedByOthers = wallets.reduce(
+      (sum, item) => (item.id === wallet.id ? sum : sum + item.balance),
+      0,
+    );
+    const allocation = checkWalletAllocation({
+      saldo,
+      allocatedByOthers,
+      requested: patch.balance,
+    });
+    if (!allocation.ok) {
+      return {
+        ok: false,
+        message: allocation.message ?? "Saldo dompet melebihi saldo utama.",
+      };
+    }
+  }
+
   const supabase = createAdminClient();
   const { error } = await supabase
     .from("wallets")
@@ -212,6 +284,107 @@ export async function updateWallet(
   return {
     ok: true,
     message: `✅ Dompet "${label}" diperbarui. Saldo sekarang ${formatRupiah(nextBalance)}${deltaNote}.`,
+  };
+}
+
+export interface WalletSnapshot {
+  /** Saldo utama: pemasukan − pengeluaran sepanjang waktu. */
+  saldo: number;
+  /** Jumlah saldo semua dompet. */
+  allocated: number;
+  /** Sisa saldo yang belum dibagi ke dompet mana pun. */
+  unallocated: number;
+  wallets: Array<{ name: string; balance: number }>;
+}
+
+/** Ringkasan saldo utama vs. alokasi dompet, dipakai untuk balasan bot. */
+export async function getWalletSnapshot(userId: string): Promise<WalletSnapshot> {
+  const [wallets, saldo] = await Promise.all([
+    loadWallets(userId),
+    lifetimeBalance(userId),
+  ]);
+  const allocated = wallets.reduce((sum, wallet) => sum + wallet.balance, 0);
+
+  return {
+    saldo,
+    allocated,
+    unallocated: saldo - allocated,
+    wallets: wallets.map((wallet) => ({
+      name: wallet.name,
+      balance: wallet.balance,
+    })),
+  };
+}
+
+/**
+ * Memindahkan saldo antar dompet. Total alokasi tidak berubah, jadi operasi ini
+ * tidak bisa membuat total dompet melebihi saldo utama — asalkan dompet asal
+ * punya dana yang cukup.
+ */
+export async function transferBetweenWallets(
+  userId: string,
+  input: { from: string; to: string; amount: number },
+): Promise<ManageOutcome> {
+  const amount = positiveAmount(input.amount);
+  if (!amount) {
+    return { ok: false, message: "Nominal transfer tidak valid. Contoh: pindahkan 500rb dari dompet Harian ke dompet Nikah." };
+  }
+
+  const wallets = await loadWallets(userId);
+  const from = matchWallet(wallets, input.from);
+  const to = matchWallet(wallets, input.to);
+
+  if (!from) {
+    return { ok: false, message: `Dompet "${input.from}" tidak ditemukan.` };
+  }
+  if (!to) {
+    return { ok: false, message: `Dompet "${input.to}" tidak ditemukan.` };
+  }
+  if (from.id === to.id) {
+    return {
+      ok: false,
+      message: "Dompet asal dan tujuan sama. Sebutkan dua dompet yang berbeda.",
+    };
+  }
+  if (from.balance < amount) {
+    return {
+      ok: false,
+      message: `Saldo dompet "${from.name}" hanya ${formatRupiah(from.balance)}. Tidak bisa memindahkan ${formatRupiah(amount)}.`,
+    };
+  }
+
+  const supabase = createAdminClient();
+  const { error: fromError } = await supabase
+    .from("wallets")
+    .update({ balance: from.balance - amount })
+    .eq("id", from.id)
+    .eq("user_id", userId);
+  if (fromError) {
+    return { ok: false, message: "Gagal memindahkan saldo. Coba lagi." };
+  }
+
+  const { error: toError } = await supabase
+    .from("wallets")
+    .update({ balance: to.balance + amount })
+    .eq("id", to.id)
+    .eq("user_id", userId);
+  if (toError) {
+    // Kembalikan saldo asal supaya tidak ada dana yang hilang.
+    await supabase
+      .from("wallets")
+      .update({ balance: from.balance })
+      .eq("id", from.id)
+      .eq("user_id", userId);
+    return { ok: false, message: "Gagal memindahkan saldo. Coba lagi." };
+  }
+
+  return {
+    ok: true,
+    message: [
+      `✅ ${formatRupiah(amount)} dipindahkan dari "${from.name}" ke "${to.name}".`,
+      `• ${from.name}: ${formatRupiah(from.balance - amount)}`,
+      `• ${to.name}: ${formatRupiah(to.balance + amount)}`,
+    ].join("\n"),
   };
 }
 

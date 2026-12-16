@@ -75,6 +75,35 @@ export async function getBudgets(userId: string): Promise<Budget[]> {
   return data ?? [];
 }
 
+export interface LifetimeSummary {
+  income: number;
+  expense: number;
+  /** Saldo utama: pemasukan − pengeluaran sepanjang waktu. */
+  balance: number;
+}
+
+/** Saldo utama (bukan bulanan) yang menjadi plafon total alokasi dompet. */
+export async function getLifetimeSummary(userId: string): Promise<LifetimeSummary> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("transactions")
+    .select("type, amount")
+    .eq("user_id", userId)
+    .eq("status", "confirmed");
+  if (error) throw error;
+
+  let income = 0;
+  let expense = 0;
+  for (const row of data ?? []) {
+    if (row.type === "income") {
+      income += Number(row.amount);
+    } else {
+      expense += Number(row.amount);
+    }
+  }
+  return { income, expense, balance: income - expense };
+}
+
 export async function getTransactions(
   userId: string,
   range?: { start: string; end: string },

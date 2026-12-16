@@ -236,7 +236,7 @@ Opsional: `FONNTE_TOKEN`, `FONNTE_DEVICE_ID`, SMTP (`SMTP_*`).
 | `identities` | `id`, `provider`, `external_id`, `user_id` | ✅ | Telegram/WhatsApp linking |
 | `link_codes` | `id`, `user_id`, `code_hash`, `expires_at` | ✅ | Kode tautan sekali pakai |
 | `categories` | `id`, `user_id`, `name`, `type`, `icon` | ✅ | Default dikopi saat register |
-| `wallets` | `id`, `user_id`, `name`, `balance`, `icon` | ✅ | Alokasi dana |
+| `wallets` | `id`, `user_id`, `name`, `balance`, `icon` | ✅ | Alokasi dana — pembagian saldo utama (`balance` disinkronkan trigger dari `transactions.wallet_id`) |
 | `transactions` | `id`, `user_id`, `type`, `amount`, `category_id`, `wallet_id`, `occurred_at`, `status` | ✅ | Ledger utama |
 | `budgets` | `id`, `user_id`, `category_id`, `amount`, `period_start/end` | ✅ | Bulanan |
 | `merchant_rules` | `id`, `user_id`, `merchant_normalized`, `category_id` | ✅ | Belajar dari koreksi |
