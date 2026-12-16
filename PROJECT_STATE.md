@@ -359,3 +359,16 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - Test semua alur: register → email verify → login → reset password → update password.
 - Jika ada bug, buat issue di repo.
 
+### Sesi 2026-12-16 (selesai) - Perbaikan build Vercel + UI auth kembali ke desain lama
+- Build Vercel gagal (24 error Turbopack) diperbaiki: `await` di fungsi non-async (`rate-limit.ts`), `"use server"` yang membuat `createRateLimitMiddleware` dianggap Server Action, import komponen yang hilang, dan `signOutAction` di `<form action>`.
+- `signOutFormAction(formData)` ditambahkan di `src/actions/auth.ts`; `sidebar.tsx`, `dashboard-header.tsx`, `mobile-nav.tsx` memakainya.
+- `signInAction` sekarang menghormati parameter `next` lewat `safeNext()`.
+- `performPasswordReset` mengarah ke `/auth/callback?next=/auth/update-password` supaya sesi recovery tersimpan sebagai cookie (server action `setNewPassword` bisa jalan).
+- Desain auth dikembalikan ke versi sebelumnya (judul besar + `Field`/`PasswordField`/`SubmitButton`, tanpa Card): `login-form.tsx`, `register-form.tsx`. Fitur baru tetap ada: rate limit (pesan dari server action), link "Lupa password?", consent checkbox, layar "Cek email Anda" + tombol kirim ulang verifikasi.
+- `src/components/auth/auth-shell.tsx` (baru): panel brand + panel form dipakai bersama oleh `(auth)/layout.tsx` dan `src/app/auth/layout.tsx`, sehingga halaman `/auth/reset-password`, `/auth/update-password`, `/auth/verify-email`, `/auth/rate-limited` ikut tampil rapi (sebelumnya render tanpa shell).
+- Halaman auth dipecah server page + client panel agar `useSearchParams()` berada di dalam `<Suspense>` (wajib untuk `cacheComponents`): `update-password/{page,form}.tsx`, `verify-email/{page,panel}.tsx`, `rate-limited/{page,panel}.tsx`.
+- `reset-password/page.tsx` dirombak: pakai `Field` + `SubmitButton`, tanpa warna hardcoded (`#10b981` dihapus), ada link "Masuk".
+- `rate-limited` sekarang membaca `?retryAfter=` (sebelumnya prop `retryAfter` tidak pernah dikirim) dan menghitung countdown.
+- Dihapus: `src/components/ui/{card,button,input}.tsx` (tidak dipakai lagi), `src/components/auth/email-verified-check.tsx` (broken; gate verifikasi sudah di `proxy.ts`).
+- Verified: `npm run typecheck`, `npm run lint`, `npm run build` lolos; semua halaman auth balas 200 dengan shell brand.
+

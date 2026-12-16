@@ -32,7 +32,7 @@ async function LoginContent({ searchParams }: LoginPageProps) {
   const notice =
     params.error ?? (params.message ? decodeURIComponent(params.message) : undefined);
 
-  return <LoginForm />;
+  return <LoginForm next={params.next} notice={notice} />;
 }
 
 export default function LoginPage({ searchParams }: LoginPageProps) {

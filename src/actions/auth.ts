@@ -141,7 +141,7 @@ async function performPasswordReset(email: string): Promise<AuthState> {
   const origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
 
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${origin}/auth/update-password`,
+    redirectTo: `${origin}/auth/callback?next=/auth/update-password`,
   });
 
   if (error) {
@@ -195,7 +195,7 @@ export async function signInAction(
 
   const result = await performLogin(parsed.data.email, parsed.data.password);
   if (result.status === "success") {
-    redirect("/dashboard");
+    redirect(safeNext(formData.get("next")));
   }
   return result;
 }

@@ -1,93 +1,86 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { login } from "@/actions/auth";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import Link from "next/link";
+import { useActionState } from "react";
+import { signInAction } from "@/actions/auth";
+import { initialAuthState } from "@/lib/auth-state";
 import { Alert } from "@/components/ui/alert";
+import { Field } from "@/components/ui/field";
+import { PasswordField } from "@/components/ui/password-field";
+import { SubmitButton } from "@/components/ui/submit-button";
 
-export default function LoginForm() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const searchParams = useSearchParams();
-  const router = useRouter();
+interface LoginFormProps {
+  next?: string;
+  notice?: string;
+}
 
-  // Check for rate limited redirect
-  const retryAfter = searchParams.get("retryAfter");
-
-  useEffect(() => {
-    if (retryAfter) {
-      const timer = setTimeout(() => {
-        setError(
-          `Terlalu banyak percobaan login. Coba lagi dalam ${retryAfter} detik.`,
-        );
-        clearTimeout(timer);
-      }, parseInt(retryAfter) * 1000);
-    }
-  }, [retryAfter]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setError(null);
-
-    const result = await login(email, password);
-
-    if (result.status === "error") {
-      setError(result.message || null);
-    } else {
-      // Successful login, redirect based on next param
-      const next = searchParams.get("next") || "/dashboard";
-      router.push(next);
-    }
-
-    setSubmitting(false);
-  };
+export default function LoginForm({ next, notice }: LoginFormProps) {
+  const [state, formAction, pending] = useActionState(signInAction, initialAuthState);
+  const errors = state.fieldErrors ?? {};
 
   return (
-    <Card className="mx-auto w-full max-w-md my-8">
-      <CardHeader>
-        <CardTitle>Masuk</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {error && <Alert tone="error">{error}</Alert>}
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <h1 className="font-headline-md text-headline-md text-on-surface tracking-tight">
+          Selamat datang kembali
+        </h1>
+        <p className="font-body-md text-body-md text-on-surface-variant">
+          Masuk untuk melihat ringkasan keuangan Anda.
+        </p>
+      </div>
 
-        {retryAfter && (
-          <p className="text-sm text-on-surface-variant mb-4">
-            Terlalu banyak percobaan login. Coba lagi dalam <strong>{retryAfter}</strong> detik.
-          </p>
-        )}
+      {notice && <Alert tone="info">{notice}</Alert>}
+      {state.status === "error" && state.message && (
+        <Alert tone="error">{state.message}</Alert>
+      )}
+      {state.status === "success" && state.message && (
+        <Alert tone="success">{state.message}</Alert>
+      )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Input
-            type="email"
-            placeholder="email@contoh.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <Input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          <Button type="submit" disabled={submitting}>
-            Masuk
-          </Button>
+      <form action={formAction} className="space-y-4">
+        {next && <input type="hidden" name="next" value={next} />}
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          placeholder="nama@email.com"
+          icon="mail"
+          error={errors.email}
+          required
+        />
+        <PasswordField
+          label="Password"
+          name="password"
+          autoComplete="current-password"
+          placeholder="Masukkan password"
+          error={errors.password}
+          required
+        />
 
-          <div className="mt-4 text-sm text-on-surface-variant">
-            <a href="/auth/reset-password" className="underline">
-              Lupa password?
-            </a>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+        <div className="flex justify-end">
+          <Link
+            href="/auth/reset-password"
+            className="font-label-lg text-label-lg text-primary rounded-lg font-semibold hover:underline"
+          >
+            Lupa password?
+          </Link>
+        </div>
+
+        <SubmitButton pending={pending} icon="login">
+          Masuk
+        </SubmitButton>
+      </form>
+
+      <div className="border-outline-variant/40 font-body-md text-body-md text-on-surface-variant border-t pt-4 text-center">
+        Belum punya akun?{" "}
+        <Link
+          href={next ? `/register?next=${encodeURIComponent(next)}` : "/register"}
+          className="text-primary font-semibold hover:underline"
+        >
+          Daftar gratis
+        </Link>
+      </div>
+    </div>
   );
 }
