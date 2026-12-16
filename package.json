@@ -15,6 +15,7 @@
     "bot:delete-webhook": "node scripts/delete-webhook.mjs",
     "bot:info": "node scripts/webhook-info.mjs",
     "bot:link": "node scripts/create-link-code.mjs",
+    "smtp:test": "node scripts/test-smtp.mjs",
     "test:isolation": "node scripts/verify-isolation.mjs"
   },
   "dependencies": {

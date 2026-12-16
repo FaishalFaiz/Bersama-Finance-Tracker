@@ -353,11 +353,20 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - Verified: `npm run typecheck`, `npm run lint`, `npm run build` semua lolos.
 - Deploy: Sudah siap untuk `GEMINI_WRITE_MODEL` di Vercel.
 
+### Sesi 2026-12-16 (selesai) - Diagnosa error 500 signup (SMTP) + alat uji SMTP
+- Gejala: `POST /auth/v1/signup` → `500 unexpected_failure: "Error sending confirmation email"`. Dibuktikan dengan probe langsung ke endpoint Supabase (bukan bug kode): Supabase gagal mengirim email lewat SMTP yang dikonfigurasi di Dashboard, dan user di-rollback (tidak ada akun setengah jadi).
+- `src/actions/auth.ts`: `friendlyError()` memetakan `error sending ...` → "Email gagal dikirim karena pengaturan email server belum siap..." dan `database error saving new user`.
+- `scripts/test-smtp.mjs` (baru, `npm run smtp:test`): handshake SMTP asli (TLS/STARTTLS, AUTH PLAIN/LOGIN, MAIL FROM, RCPT TO, DATA) tanpa dependency, membaca `SMTP_*` dari `.env.local` atau argumen CLI, menampilkan balasan server apa adanya.
+- `docs/email-setup.md` (baru): gejala, langkah uji kredensial, tabel konfigurasi per provider (Resend/SendGrid/Brevo/Mailgun/Gmail), URL Configuration yang wajib di-allowlist, dan opsi sementara mematikan "Confirm email".
+- Catatan: `npm run format:check` sudah gagal di 46 file lama (pre-existing), file baru sesi ini tidak termasuk.
+- Verified: `npm run typecheck`, `npm run lint`, `npm run build` lolos.
+
 ### Next Move
-- Set `GEMINI_WRITE_MODEL="gemini-3.8-flash"` di Vercel Environment Variables (jika ingin model terpisah untuk write operations).
-- Atur SMTP di Supabase Dashboard (Authentication → Settings → SMTP Settings) sesuai template di `docs/email-templates.md`.
-- Test semua alur: register → email verify → login → reset password → update password.
-- Jika ada bug, buat issue di repo.
+- Isi SMTP dengan benar di Supabase Dashboard (Authentication → SMTP Settings), lalu jalankan `npm run smtp:test` untuk memastikan kredensial lolos sebelum mengetes signup lagi.
+- Allowlist `https://bersama-bot.vercel.app/auth/callback` dan `.../auth/callback?next=/auth/update-password` di Authentication → URL Configuration.
+- Paste template dari `docs/email-templates.md` ke Authentication → Email Templates.
+- Set `GEMINI_WRITE_MODEL="gemini-3.8-flash"` di Vercel (opsional).
+- Hapus endpoint dev sebelum rilis: `src/app/api/dev-chat/route.ts`, `src/app/api/dev-manage/route.ts`.
 
 ### Sesi 2026-12-16 (selesai) - Perbaikan build Vercel + UI auth kembali ke desain lama
 - Build Vercel gagal (24 error Turbopack) diperbaiki: `await` di fungsi non-async (`rate-limit.ts`), `"use server"` yang membuat `createRateLimitMiddleware` dianggap Server Action, import komponen yang hilang, dan `signOutAction` di `<form action>`.

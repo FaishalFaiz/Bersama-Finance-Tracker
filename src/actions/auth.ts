@@ -58,6 +58,12 @@ function friendlyError(message: string) {
   if (normalized.includes("rate limit") || normalized.includes("too many")) {
     return "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.";
   }
+  if (normalized.includes("error sending") || normalized.includes("sending email")) {
+    return "Email gagal dikirim karena pengaturan email server belum siap. Hubungi admin atau coba lagi nanti.";
+  }
+  if (normalized.includes("database error saving new user")) {
+    return "Akun gagal dibuat karena kendala database. Hubungi admin.";
+  }
   if (normalized.includes("password should be")) {
     return "Password terlalu lemah. Gunakan minimal 8 karakter.";
   }
