@@ -18,7 +18,7 @@ export function LandingHero({ telegramUrl, botHandle }: HeroProps) {
           </div>
 
           <h1 className="font-headline-lg-mobile text-headline-lg-mobile text-on-surface md:font-headline-lg tracking-tight md:text-[44px] md:leading-[52px]">
-            Catat Keuangan Semudah Mengirim Pesan di Telegram
+            Catat Keuangan Semudah Mengirim Pesan Ke Teman
           </h1>
 
           <p className="font-body-lg text-body-lg text-on-surface-variant mx-auto max-w-2xl">
