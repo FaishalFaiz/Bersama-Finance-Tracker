@@ -12,7 +12,7 @@
 | **Project** | Bersama Finance Tracker |
 | **Started** | 2026-12-12 |
 | **Current Phase** | Fase 4 selesai (foto struk, limit AI, privasi, ekspor, hapus akun) + voice note Telegram |
-| **Current Session** | Voice note Telegram: transkripsi `gemini-transcribe-1` → preview "Didengar" → pipeline teks |
+| **Current Session** | Voice note Telegram: fix `gemini-transcribe-1` via API `v1beta` |
 | **Last Updated** | 2026-12-19 |
 | **Next Session Target** | Deploy & uji voice note di bot; lanjut Fase 5 (merchant rules/auto-insight) atau Fase 7 WhatsApp |
 
@@ -419,5 +419,12 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - Uji voice note langsung di bot Telegram produksi: transaksi biasa, `dari dompet ...`, transfer antar dompet, multi-transaksi, pertanyaan laporan, voice >60 detik, kuota habis, chat belum tertaut, dan voice di grup (diabaikan).
 - `GEMINI_TRANSCRIBE_MODEL` opsional di Vercel; kosong = default `gemini-transcribe-1`.
 - Masih dari sesi sebelumnya: jalankan migration dompet di Supabase bila belum; hapus endpoint dev sebelum rilis.
+
+### Sesi 2026-12-19 (lanjutan) - Fix voice note gagal transkripsi (404 API v1)
+- Gejala: user mengirim voice note dan selalu mendapat "🎙️ Maaf, voice note ini belum bisa saya transkripsikan." meski mencoba berkali-kali. Download Telegram & kuota berjalan, kegagalan di panggilan Gemini.
+- Root cause: SDK `@google/genai` default memakai `apiVersion: "v1"`; model `gemini-transcribe-1` hanya tersedia di `v1beta`. Probe SDK v1 → `ApiError 404: models/gemini-transcribe-1 is not found for API version v1`; probe `v1beta` sukses 200.
+- Fix `src/lib/gemini/client.ts`: pool `cachedBetaClients` terpisah + parameter opsional `withGeminiFallback(operation, { apiVersion: "v1beta" })` (rotasi API key tetap jalan).
+- Fix `src/lib/gemini/transcribe.ts`: panggil transkripsi dengan opsi `v1beta`; baca `response.candidates[0].content.parts[].text` langsung untuk menghindari warning SDK karena ada part non-teks `audioTranscription`.
+- Verified: panggilan langsung `transcribeVoice()` (via tsx + env lokal) dengan OGG/Opus sintetis → `{ ok: true, transcript: "Beli kopi dua puluh lima ribu dari dompet harian." }`; `npm run typecheck`, `npm run lint`, `npm run build` lolos.
 
 

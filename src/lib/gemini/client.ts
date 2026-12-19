@@ -3,6 +3,7 @@ import "server-only";
 import { GoogleGenAI } from "@google/genai";
 
 let cachedClients: GoogleGenAI[] | null = null;
+let cachedBetaClients: GoogleGenAI[] | null = null;
 let currentKeyIndex = 0;
 
 /**
@@ -29,8 +30,24 @@ export function getApiKeys(): string[] {
   return [];
 }
 
-/** Get all Gemini clients (lazy init). */
-function getAllClients(): GoogleGenAI[] {
+/**
+ * Get all Gemini clients (lazy init).
+ * Some models (e.g. `gemini-transcribe-1`) only exist on the `v1beta` API, so
+ * callers can request a separate client pool for that API version.
+ */
+function getAllClients(apiVersion?: "v1beta"): GoogleGenAI[] {
+  if (apiVersion === "v1beta") {
+    if (cachedBetaClients) return cachedBetaClients;
+
+    const keys = getApiKeys();
+    if (keys.length === 0) {
+      throw new Error("GEMINI_API_KEY or GEMINI_API_KEYS is not configured");
+    }
+
+    cachedBetaClients = keys.map((key) => new GoogleGenAI({ apiKey: key, apiVersion }));
+    return cachedBetaClients;
+  }
+
   if (cachedClients) return cachedClients;
 
   const keys = getApiKeys();
@@ -57,8 +74,9 @@ export function getGeminiClient(): GoogleGenAI {
  */
 export async function withGeminiFallback<T>(
   operation: (client: GoogleGenAI) => Promise<T>,
+  options: { apiVersion?: "v1beta" } = {},
 ): Promise<T> {
-  const clients = getAllClients();
+  const clients = getAllClients(options.apiVersion);
   let lastError: Error | null = null;
 
   for (let i = 0; i < clients.length; i++) {

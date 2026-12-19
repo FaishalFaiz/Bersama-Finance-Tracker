@@ -20,27 +20,37 @@ export async function transcribeVoice(input: {
   mimeType: string;
 }): Promise<TranscribeResult> {
   try {
-    const response = await withGeminiFallback((client) =>
-      client.models.generateContent({
-        model: getTranscribeModel(),
-        contents: [
-          {
-            role: "user",
-            parts: [
-              { inlineData: { mimeType: input.mimeType, data: input.base64 } },
-              { text: TRANSCRIBE_PROMPT },
-            ],
+    // `gemini-transcribe-1` is only available on the v1beta endpoint; the SDK
+    // defaults to v1 and would return 404 "model is not found".
+    const response = await withGeminiFallback(
+      (client) =>
+        client.models.generateContent({
+          model: getTranscribeModel(),
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { inlineData: { mimeType: input.mimeType, data: input.base64 } },
+                { text: TRANSCRIBE_PROMPT },
+              ],
+            },
+          ],
+          config: {
+            temperature: 0,
+            maxOutputTokens: 512,
+            abortSignal: AbortSignal.timeout(45_000),
           },
-        ],
-        config: {
-          temperature: 0,
-          maxOutputTokens: 512,
-          abortSignal: AbortSignal.timeout(45_000),
-        },
-      }),
+        }),
+      { apiVersion: "v1beta" },
     );
 
-    const raw = response.text;
+    // Read parts directly: `response.text` concatenates them but logs a warning
+    // because transcription responses include a non-text audioTranscription part.
+    const parts = response.candidates?.[0]?.content?.parts ?? [];
+    const raw = parts
+      .map((part) => (typeof part.text === "string" ? part.text : ""))
+      .join("")
+      .trim();
     if (!raw) return { ok: false, reason: "error" };
 
     const parsed = aiTranscriptSchema.safeParse(raw);

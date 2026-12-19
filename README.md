@@ -332,7 +332,7 @@ npm run start
 | `GEMINI_MODEL` | — | Model default, mis. `gemini-3.5-flash-lite`. |
 | `GEMINI_CHAT_MODEL` | — | Model untuk asisten function calling. Kosong = ikut `GEMINI_MODEL`. |
 | `GEMINI_WRITE_MODEL` | — | Model untuk operasi tulis dompet/kategori/anggaran. Kosong = ikut chat. |
-| `GEMINI_TRANSCRIBE_MODEL` | — | Model transkripsi voice note Telegram. Kosong = `gemini-transcribe-1`. |
+| `GEMINI_TRANSCRIBE_MODEL` | — | Model transkripsi voice note Telegram (otomatis memakai endpoint `v1beta`). Kosong = `gemini-transcribe-1`. |
 | `AI_DAILY_LIMIT` | — | Kuota AI harian per pengguna (default `40`). Satu voice note memakai 1 kuota. |
 | `TELEGRAM_BOT_TOKEN` | ✅ | Token dari @BotFather. |
 | `TELEGRAM_BOT_USERNAME` | — | Username bot tanpa `@`, default `BersamaFinanceBot`. |
@@ -493,6 +493,7 @@ Checklist manual yang disarankan:
 | Bot tidak membalas | Webhook salah / secret beda / URL bukan HTTPS | Cek `npm run bot:info`, set ulang webhook, pastikan secret sama. |
 | Gemini 401 / "asisten tidak tersedia" | API key invalid atau kosong | Periksa `GEMINI_API_KEY`/`GEMINI_API_KEYS`; key invalid tidak di-retry. |
 | Gemini 429 / kuota habis | Kuota project bersama | Tunggu reset, ganti key, atau naikkan `AI_DAILY_LIMIT` dengan bijak. |
+| Voice note selalu gagal ditranskripsi | `gemini-transcribe-1` hanya ada di API `v1beta`, sedangkan SDK default `v1` | Sudah ditangani di `withGeminiFallback(..., { apiVersion: "v1beta" })`; pastikan deploy memakai versi terbaru. |
 | Signup gagal "Error sending confirmation email" | SMTP Supabase salah | Ikuti `docs/email-setup.md`, uji dengan `npm run smtp:test`. |
 | Tautan email mengarah ke URL preview | Site URL Supabase tertimpa | Set `NEXT_PUBLIC_APP_URL` untuk All Environments + allowlist redirect (lihat `docs/email-setup.md`). |
 | Build gagal karena `useSearchParams` | `cacheComponents` aktif | Bungkus komponen dengan `<Suspense>`. |
