@@ -33,6 +33,7 @@
 - [Fitur Utama](#fitur-utama)
 - [Tampilan Aplikasi](#tampilan-aplikasi)
 - [Alur Penggunaan](#alur-penggunaan)
+- [Voice Note Telegram](#voice-note-telegram)
 - [Konsep Saldo dan Dompet](#konsep-saldo-dan-dompet)
 - [Teknologi](#teknologi)
 - [Struktur Proyek](#struktur-proyek)
@@ -134,12 +135,16 @@ Bersama dibuat **multi-user** dan **self-hostable**: siapa pun bisa meng-clone r
 
 ```mermaid
 flowchart TD
-    A[Pengguna kirim pesan / foto ke bot] --> B[Telegram memanggil /api/telegram]
+    A[Pengguna kirim pesan / foto / voice note ke bot] --> B[Telegram memanggil /api/telegram]
     B --> C{Secret valid?}
     C -- tidak --> X[Abaikan request]
     C -- ya --> D{Dedupe update_id}
     D -- sudah pernah --> X
-    D -- baru --> E[Parser nominal + tanggal]
+    D -- baru --> V{Pesan voice note?}
+    V -- ya --> T[Download audio di memori → transkripsi Gemini]
+    T --> U[Balas Didengar lalu jadikan teks]
+    V -- tidak --> E[Parser nominal + tanggal]
+    U --> E
     E --> F[Gemini: kategori / struk / tool]
     F --> G{Input jelas?}
     G -- ya --> H[Simpan confirmed]
@@ -162,6 +167,65 @@ flowchart TD
 | `/laporan [periode]` | Laporan lengkap; periode bisa `bulan_lalu`, `kemarin`, atau `2026-11`. |
 | `/undo` | Menghapus transaksi Telegram terakhir. |
 | `/putus` | Melepas tautan Telegram dari akun. |
+
+---
+
+## Voice Note Telegram
+
+Selain teks dan foto struk, bot bisa menerima **voice note** (pesan suara Telegram, bukan file audio/dokumen) di chat pribadi. Audio tidak disimpan — hanya ditranskripsikan di memori, lalu hasilnya diproses persis seperti pesan teks.
+
+### Cara kerja
+
+1. Webhook memvalidasi `message.voice` dengan Zod, memastikan akun sudah tertaut, lalu mengecek rate limit chat.
+2. Batas yang diperiksa lebih dulu: durasi **maks. 60 detik** dan ukuran **maks. 5 MB**.
+3. Audio diunduh ke memori, tipe MIME dideteksi dari byte awal (`audio/ogg` Opus, `audio/mpeg`, `audio/wav`, `audio/mp4`).
+4. Transkripsi memakai model `gemini-transcribe-1` (bisa diganti lewat `GEMINI_TRANSCRIBE_MODEL`) melalui endpoint **`v1beta`**. Model ini menolak developer instruction dan JSON mode, jadi prompt dikirim di user turn dan output teks biasa divalidasi Zod (maks. 1.000 karakter).
+5. Bot membalas dulu `🎙️ Didengar: "..."` agar pengguna tahu apa yang terdengar, lalu transkrip masuk ke **pipeline teks yang sama**: parser nominal/tanggal, fast path, draf pending + tombol konfirmasi, kategorisasi AI, multi-transaksi, dompet, pertanyaan laporan, dan manajemen.
+6. Transkrip **tidak pernah memicu slash command**; ucapan seperti "/start" atau "/undo" diproses sebagai teks biasa.
+7. Transaksi tetap tercatat dengan `source = 'text'` dan `raw_input` berisi transkrip. Tidak ada tabel atau migration tambahan.
+
+### Contoh
+
+Voice note:
+
+> "beli kopi dua puluh lima ribu dari dompet harian"
+
+Bot membalas:
+
+> 🎙️ Didengar: "beli kopi dua puluh lima ribu dari dompet harian."
+
+Lalu mencatat pengeluaran **Rp25.000** kategori Makanan & Minuman dari dompet Harian.
+
+Karena model transkripsi menulis nominal sebagai kata, parser nominal mendukung angka ucapan Indonesia: `dua puluh lima ribu`, `lima ratus ribu`, `delapan juta`, `satu setengah juta`, `dua koma lima juta`, `seribu`, `sejuta`, dan sejenisnya. Parser tanggal dan petunjuk dompet juga menerima `kemarin` maupun `kemaren`.
+
+### Batas dan pesan error
+
+| Kondisi | Respons bot |
+| --- | --- |
+| Durasi > 60 detik | Voice note terlalu panjang, minta rekam ulang atau ketik |
+| Ukuran > 5 MB | Voice note terlalu besar untuk diproses |
+| Gagal mengunduh dari Telegram | Gagal mengambil file voice note |
+| Gemini gagal / error | "Maaf, voice note ini belum bisa saya transkripsikan." |
+| Transkrip kosong | Tidak mendengar ucapan yang jelas |
+| Kuota AI habis | Kuota harian habis — 1 voice note memakai 1 kuota AI |
+| Chat belum tertaut | Pesan untuk menautkan akun lewat `/start KODE` |
+| Voice note di grup/channel | Diabaikan (bot hanya melayani chat pribadi) |
+
+### Privasi dan kuota
+
+- Audio hanya hidup di memori selama request: diunduh, ditranskripsikan, lalu dibuang. Tidak ditulis ke disk, Supabase Storage, atau database.
+- Satu voice note = **1 permintaan kuota AI** (`AI_DAILY_LIMIT`), termasuk langkah AI lanjutan setelah transkripsi.
+- Rate limit chat dicek sekali per voice note.
+
+### File terkait
+
+- `src/lib/telegram/voice.ts` — unduh audio di memori, batas 60 detik / 5 MB, deteksi MIME.
+- `src/lib/gemini/transcribe.ts` — panggilan `gemini-transcribe-1` via `v1beta` + validasi output.
+- `src/lib/gemini/client.ts` — pool client `v1beta` dan `withGeminiFallback`.
+- `src/lib/telegram/handle-message.ts` — `handleVoiceMessage()` dan `handleTextMessage()` bersama.
+- `src/lib/telegram/messages.ts` — preview "Didengar" dan seluruh pesan error voice.
+- `src/lib/parsers/amount.ts` — parser nominal ucapan Indonesia.
+- `src/lib/validators/telegram.ts` dan `src/lib/validators/ai.ts` — schema `message.voice` dan transkrip.
 
 ---
 
@@ -430,7 +494,8 @@ Setelah schema dijalankan, setiap user baru otomatis mendapat row `profiles` + 1
 | Anggaran | `src/actions/budgets.ts`, `src/components/anggaran/*` |
 | Balasan & teks bot | `src/lib/telegram/messages.ts` |
 | Routing pesan & perintah bot | `src/lib/telegram/handle-message.ts`, `src/lib/parsers/intent.ts` |
-| Prompt & tool AI | `src/lib/gemini/chat.ts`, `categorize.ts`, `vision.ts` |
+| Voice note Telegram | `src/lib/telegram/voice.ts`, `src/lib/gemini/transcribe.ts`, `src/lib/telegram/handle-message.ts` |
+| Prompt & tool AI | `src/lib/gemini/chat.ts`, `categorize.ts`, `vision.ts`, `prompts.ts` |
 | Parser nominal/tanggal | `src/lib/parsers/amount.ts`, `date.ts`, `transaction.ts` |
 | Query database | `src/lib/supabase/queries.ts` |
 | Schema, RLS, trigger | `supabase/schema.sql`, `supabase/migrations/*` |
@@ -494,6 +559,7 @@ Checklist manual yang disarankan:
 | Gemini 401 / "asisten tidak tersedia" | API key invalid atau kosong | Periksa `GEMINI_API_KEY`/`GEMINI_API_KEYS`; key invalid tidak di-retry. |
 | Gemini 429 / kuota habis | Kuota project bersama | Tunggu reset, ganti key, atau naikkan `AI_DAILY_LIMIT` dengan bijak. |
 | Voice note selalu gagal ditranskripsi | `gemini-transcribe-1` hanya ada di API `v1beta`, sedangkan SDK default `v1` | Sudah ditangani di `withGeminiFallback(..., { apiVersion: "v1beta" })`; pastikan deploy memakai versi terbaru. |
+| Voice note ditolak "terlalu panjang" / "terlalu besar" | Melebihi batas 60 detik atau 5 MB | Rekam ulang lebih singkat, atau ketik transaksinya. |
 | Signup gagal "Error sending confirmation email" | SMTP Supabase salah | Ikuti `docs/email-setup.md`, uji dengan `npm run smtp:test`. |
 | Tautan email mengarah ke URL preview | Site URL Supabase tertimpa | Set `NEXT_PUBLIC_APP_URL` untuk All Environments + allowlist redirect (lihat `docs/email-setup.md`). |
 | Build gagal karena `useSearchParams` | `cacheComponents` aktif | Bungkus komponen dengan `<Suspense>`. |

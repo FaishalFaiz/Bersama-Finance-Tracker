@@ -12,7 +12,7 @@
 | **Project** | Bersama Finance Tracker |
 | **Started** | 2026-12-12 |
 | **Current Phase** | Fase 4 selesai (foto struk, limit AI, privasi, ekspor, hapus akun) + voice note Telegram |
-| **Current Session** | Voice note Telegram: fix `gemini-transcribe-1` via API `v1beta` |
+| **Current Session** | Voice note Telegram: fix `gemini-transcribe-1` via API `v1beta` + dokumentasi lengkap di README |
 | **Last Updated** | 2026-12-19 |
 | **Next Session Target** | Deploy & uji voice note di bot; lanjut Fase 5 (merchant rules/auto-insight) atau Fase 7 WhatsApp |
 
@@ -426,5 +426,9 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - Fix `src/lib/gemini/client.ts`: pool `cachedBetaClients` terpisah + parameter opsional `withGeminiFallback(operation, { apiVersion: "v1beta" })` (rotasi API key tetap jalan).
 - Fix `src/lib/gemini/transcribe.ts`: panggil transkripsi dengan opsi `v1beta`; baca `response.candidates[0].content.parts[].text` langsung untuk menghindari warning SDK karena ada part non-teks `audioTranscription`.
 - Verified: panggilan langsung `transcribeVoice()` (via tsx + env lokal) dengan OGG/Opus sintetis → `{ ok: true, transcript: "Beli kopi dua puluh lima ribu dari dompet harian." }`; `npm run typecheck`, `npm run lint`, `npm run build` lolos.
+
+### Sesi 2026-12-20 - Dokumentasi voice note di README
+- `README.md`: tambah bagian khusus **Voice Note Telegram** (cara kerja, contoh, batas & pesan error, privasi & kuota, file terkait), update daftar isi, diagram alur (cabang voice note), tabel Panduan Edit, dan baris troubleshooting batas 60 detik / 5 MB.
+- Verified: `npx prettier --check README.md PROJECT_STATE.md` lolos.
 
 
