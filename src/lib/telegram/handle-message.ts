@@ -2,6 +2,7 @@ import "server-only";
 
 import { categorizeTransaction, matchCategory } from "@/lib/gemini/categorize";
 import { askFinanceAssistant, type ChatResult } from "@/lib/gemini/chat";
+import { transcribeVoice } from "@/lib/gemini/transcribe";
 import { extractReceipt } from "@/lib/gemini/vision";
 import { isFinanceQuestion, isManageIntent } from "@/lib/parsers/intent";
 import {
@@ -10,7 +11,11 @@ import {
   type ParsedSegment,
 } from "@/lib/parsers/segments";
 import { parseTransactionText } from "@/lib/parsers/transaction";
-import { findLinkedAccount, linkTelegramAccount, unlinkTelegramAccount } from "@/lib/telegram/accounts";
+import {
+  findLinkedAccount,
+  linkTelegramAccount,
+  unlinkTelegramAccount,
+} from "@/lib/telegram/accounts";
 import { sendMessage } from "@/lib/telegram/client";
 import { deleteConfirmKeyboard, previewKeyboard } from "@/lib/telegram/keyboards";
 import {
@@ -56,6 +61,13 @@ import {
   UNLINK_EMPTY_MESSAGE,
   unlinkSuccessMessage,
   unlinkedMessage,
+  VOICE_DOWNLOAD_FAILED_MESSAGE,
+  VOICE_EMPTY_MESSAGE,
+  VOICE_TOO_LARGE_MESSAGE,
+  VOICE_TOO_LONG_MESSAGE,
+  VOICE_TRANSCRIBE_FAILED_MESSAGE,
+  voicePreviewMessage,
+  voiceQuotaExhaustedMessage,
 } from "@/lib/telegram/messages";
 import { downloadTelegramPhoto } from "@/lib/telegram/photo";
 import { tryConsumeAiQuota } from "@/lib/telegram/quota";
@@ -69,6 +81,7 @@ import {
   loadCategoriesForUser,
   monthlySummary,
 } from "@/lib/telegram/transactions";
+import { downloadTelegramVoice } from "@/lib/telegram/voice";
 import { getDailyAiLimit, getWriteModel } from "@/lib/gemini/client";
 import { currentMonthRange, parseMonthArgument } from "@/lib/utils/period";
 import { formatRupiah, formatRupiahBalance } from "@/lib/utils/format";
@@ -87,6 +100,13 @@ function botUsername(): string {
  */
 const RECEIPT_AUTO_CONFIRM_THRESHOLD = 0.6;
 
+interface TextPipelineOptions {
+  /** Voice transcription already charged one AI request for this message. */
+  quotaAlreadyConsumed?: boolean;
+  /** Voice handler already called `checkChatRateLimit` for this chat. */
+  rateLimitAlreadyChecked?: boolean;
+}
+
 export async function handleMessage(message: TelegramMessage): Promise<void> {
   const from = message.from;
   if (!from || from.is_bot) return;
@@ -94,6 +114,11 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
 
   if (message.photo?.length) {
     await handlePhotoMessage(message, from.id);
+    return;
+  }
+
+  if (message.voice) {
+    await handleVoiceMessage(message, from.id);
     return;
   }
 
@@ -105,7 +130,17 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
     return;
   }
 
-  const account = await findLinkedAccount(from.id);
+  await handleTextMessage(message, from.id, text);
+}
+
+/** Shared pipeline for typed text and voice transcripts. */
+async function handleTextMessage(
+  message: TelegramMessage,
+  telegramUserId: number,
+  text: string,
+  options: TextPipelineOptions = {},
+): Promise<void> {
+  const account = await findLinkedAccount(telegramUserId);
   if (!account) {
     await sendMessage(message.chat.id, unlinkedMessage(botUsername()));
     return;
@@ -115,7 +150,7 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
   // and data-management requests ("buat anggaran makan 5jt") are handled by
   // the AI assistant with real data from Supabase.
   if (isFinanceQuestion(text) || isManageIntent(text)) {
-    await handleFinanceQuestion(message, account.userId, text);
+    await handleFinanceQuestion(message, account.userId, text, options);
     return;
   }
 
@@ -126,7 +161,7 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
       await sendMessage(message.chat.id, multiLimitMessage(MAX_BATCH_ITEMS));
       return;
     }
-    await handleBatchMessage(message, account.userId, segments, text);
+    await handleBatchMessage(message, account.userId, segments, text, options);
     return;
   }
 
@@ -147,8 +182,7 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
   // keyword, and a category the heuristic rules already recognise. No AI
   // call, no confirmation keyboard — save immediately and reply with the
   // receipt. Ambiguous input still goes through the slow path below.
-  const explicitAmount =
-    parsed.amountMatch.hasUnit || parsed.amount >= 1_000;
+  const explicitAmount = parsed.amountMatch.hasUnit || parsed.amount >= 1_000;
   const simpleCategory =
     explicitAmount &&
     (parsed.typeConfidence >= 0.8 || parsed.type === "expense") &&
@@ -188,7 +222,9 @@ export async function handleMessage(message: TelegramMessage): Promise<void> {
   }
 
   // ── Slow path: AI categorisation + confirmation keyboard ───────────────
-  const allowAi = await tryConsumeAiQuota(account.userId);
+  const allowAi = options.quotaAlreadyConsumed
+    ? true
+    : await tryConsumeAiQuota(account.userId);
 
   const outcome = await categorizeTransaction({
     text,
@@ -235,13 +271,16 @@ async function handleFinanceQuestion(
   message: TelegramMessage,
   userId: string,
   text: string,
+  options: TextPipelineOptions = {},
 ): Promise<void> {
   const chatId = message.chat.id;
 
-  const rate = checkChatRateLimit(chatId);
-  if (!rate.allowed) {
-    await sendMessage(chatId, rateLimitedMessage(rate.retryAfterMs));
-    return;
+  if (!options.rateLimitAlreadyChecked) {
+    const rate = checkChatRateLimit(chatId);
+    if (!rate.allowed) {
+      await sendMessage(chatId, rateLimitedMessage(rate.retryAfterMs));
+      return;
+    }
   }
 
   const isManage = isManageIntent(text);
@@ -250,7 +289,7 @@ async function handleFinanceQuestion(
   // terlebih dahulu agar bisa memahami konteks lebih baik, baru fallback ke
   // rule-based jika AI gagal.
   if (isManage) {
-    const allowAi = await tryConsumeAiQuota(userId);
+    const allowAi = options.quotaAlreadyConsumed ? true : await tryConsumeAiQuota(userId);
     if (allowAi) {
       let result: ChatResult;
       try {
@@ -290,7 +329,7 @@ async function handleFinanceQuestion(
   }
 
   // Pertanyaan baca (laporan, saldo, insight, dll.) → AI dengan model default.
-  const allowAi = await tryConsumeAiQuota(userId);
+  const allowAi = options.quotaAlreadyConsumed ? true : await tryConsumeAiQuota(userId);
   if (!allowAi) {
     await sendMessage(chatId, aiQuotaMessage(getDailyAiLimit()));
     return;
@@ -337,7 +376,13 @@ async function handleRuleBasedFinance(
   userId: string,
   text: string,
 ): Promise<boolean> {
-  const value = text.toLowerCase().trim();
+  // Transkrip voice note biasanya diakhiri tanda baca; abaikan agar pola
+  // perintah tetap cocok (pertanyaan sudah ditangani sebelum fallback ini).
+  const value = text
+    .toLowerCase()
+    .trim()
+    .replace(/[.!?,;:]+$/g, "")
+    .trim();
 
   // ── Daftar dompet ─────────────────────────────────────────────────────
   if (/\b(daftar dompet|dompet saya apa saja|dompet apa saja)\b/.test(value)) {
@@ -470,6 +515,7 @@ function cleanNameForWallet(name: string): string {
     .replace(/^["']|["']$/g, "")
     .replace(/\b(untuk|nama|nya|adalah|dengan)\b/gi, " ")
     .replace(/\s+/g, " ")
+    .replace(/[.!?,;:]+(?=\s*$)/, "")
     .trim()
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
@@ -484,6 +530,7 @@ async function handleBatchMessage(
   userId: string,
   segments: ParsedSegment[],
   rawText: string,
+  options: TextPipelineOptions = {},
 ): Promise<void> {
   const chatId = message.chat.id;
   const categories = await loadCategoriesForUser(userId);
@@ -508,9 +555,7 @@ async function handleBatchMessage(
 
   const prepared: Prepared[] = segments.map((segment, index) => {
     const hint = segment.parsed.categoryHint;
-    const matched = hint
-      ? matchCategory(categories, hint, segment.parsed.type)
-      : null;
+    const matched = hint ? matchCategory(categories, hint, segment.parsed.type) : null;
     const clear = matched && matched.name !== "Lainnya" ? matched : null;
 
     return {
@@ -535,7 +580,7 @@ async function handleBatchMessage(
   // daily quota is gone it simply stays a draft.
   const unsure = prepared.filter((item) => !item.autoConfirm);
   if (unsure.length > 0) {
-    const allowAi = await tryConsumeAiQuota(userId);
+    const allowAi = options.quotaAlreadyConsumed ? true : await tryConsumeAiQuota(userId);
     const outcomes = await Promise.all(
       unsure.map((item) =>
         categorizeTransaction({
@@ -556,7 +601,8 @@ async function handleBatchMessage(
       item.categoryId = outcome.categoryId;
       item.categoryName = outcome.categoryName;
       item.confidence = outcome.confidence;
-      item.source = outcome.source === "ai" ? "ai" : outcome.source === "rule" ? "rule" : "fallback";
+      item.source =
+        outcome.source === "ai" ? "ai" : outcome.source === "rule" ? "rule" : "fallback";
       item.degraded = outcome.degraded;
       item.autoConfirm = false;
     });
@@ -781,6 +827,71 @@ async function handlePhotoMessage(
     console.error("[telegram] photo draft failed", account.userId, error);
     await sendMessage(chatId, GENERIC_ERROR_MESSAGE);
   }
+}
+
+async function handleVoiceMessage(
+  message: TelegramMessage,
+  telegramUserId: number,
+): Promise<void> {
+  const chatId = message.chat.id;
+  const voice = message.voice;
+  if (!voice) return;
+
+  const account = await findLinkedAccount(telegramUserId);
+  if (!account) {
+    await sendMessage(chatId, unlinkedMessage(botUsername()));
+    return;
+  }
+
+  const rate = checkChatRateLimit(chatId);
+  if (!rate.allowed) {
+    await sendMessage(chatId, rateLimitedMessage(rate.retryAfterMs));
+    return;
+  }
+
+  // Voice notes live in memory only: download → transcribe → discard. No storage row.
+  const download = await downloadTelegramVoice(voice);
+  if (download.status === "too_long") {
+    await sendMessage(chatId, VOICE_TOO_LONG_MESSAGE);
+    return;
+  }
+  if (download.status === "too_large") {
+    await sendMessage(chatId, VOICE_TOO_LARGE_MESSAGE);
+    return;
+  }
+  if (download.status === "failed") {
+    await sendMessage(chatId, VOICE_DOWNLOAD_FAILED_MESSAGE);
+    return;
+  }
+
+  // One voice note costs one AI request: transcription and any downstream AI
+  // step share that same quota charge.
+  const allowAi = await tryConsumeAiQuota(account.userId);
+  if (!allowAi) {
+    await sendMessage(chatId, voiceQuotaExhaustedMessage(getDailyAiLimit()));
+    return;
+  }
+
+  const result = await transcribeVoice({
+    base64: download.base64,
+    mimeType: download.mimeType,
+  });
+
+  if (!result.ok) {
+    console.error("[telegram] voice transcription failed", account.userId, result.reason);
+    await sendMessage(
+      chatId,
+      result.reason === "empty" ? VOICE_EMPTY_MESSAGE : VOICE_TRANSCRIBE_FAILED_MESSAGE,
+    );
+    return;
+  }
+
+  // Show what was heard before feeding it into the same pipeline as typed text.
+  await sendMessage(chatId, voicePreviewMessage(result.transcript));
+  await handleTextMessage(message, telegramUserId, result.transcript, {
+    quotaAlreadyConsumed: true,
+    rateLimitAlreadyChecked: true,
+  });
 }
 
 async function handleCommand(

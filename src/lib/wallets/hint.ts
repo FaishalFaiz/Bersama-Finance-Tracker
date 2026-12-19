@@ -6,7 +6,7 @@
  */
 
 const WALLET_MENTION =
-  /\bdompet\s+([\p{L}\p{N}][\p{L}\p{N} ._'-]{0,39}?)(?=\s+(?:kemarin|tadi|hari|bulan|tahun|minggu|untuk|buat|senilai|sebesar|sejumlah|dengan|dan|yg)\b|[.,!?;:]|$)/iu;
+  /\bdompet\s+([\p{L}\p{N}][\p{L}\p{N} ._'-]{0,39}?)(?=\s+(?:kemarin|kemaren|tadi|hari|bulan|tahun|minggu|untuk|buat|senilai|sebesar|sejumlah|dengan|dan|yg)\b|[.,!?;:]|$)/iu;
 
 const TRAILING_FILLER = /\b(?:ya|dong|nih|sih|deh|aja|saja)\b/gi;
 

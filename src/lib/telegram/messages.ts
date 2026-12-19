@@ -21,12 +21,7 @@ function appBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
 }
 
-export type WebPageKey =
-  | "dashboard"
-  | "laporan"
-  | "riwayat"
-  | "dompet"
-  | "anggaran";
+export type WebPageKey = "dashboard" | "laporan" | "riwayat" | "dompet" | "anggaran";
 
 const WEB_PAGE: Record<WebPageKey, { path: string; label: string }> = {
   dashboard: { path: "/dashboard", label: "Buka dasbor" },
@@ -186,7 +181,7 @@ export function multiLimitMessage(limit: number): string {
 /**
  * Explains why the monthly balance did not move: the transaction was dated in
  * another month (common for receipts photographed later).
- */export function monthMismatchNote(occurredAt: Date): string | null {
+ */ export function monthMismatchNote(occurredAt: Date): string | null {
   const now = wibParts();
   const then = wibParts(occurredAt);
   if (now.year === then.year && now.month === then.month) return null;
@@ -240,6 +235,7 @@ export function startLinkedMessage(name: string): string {
     "Atau atur dompet/anggaran: <code>buat anggaran makan 5jt</code>.",
     "",
     "Kirim <b>foto struk</b> dan saya bacakan totalnya — kalau yakin, langsung tersimpan.",
+    "Atau kirim <b>voice note</b> (maks. 60 detik) — saya transkripsikan dulu, lalu catat seperti pesan teks.",
     "",
     "Perintah: /ringkasan · /laporan · /undo · /help",
   ].join("\n");
@@ -267,25 +263,29 @@ export function helpMessage(botUsername: string): string {
     "",
     "<i>Transaksi yang jelas langsung disimpan; yang ambigu akan dikonfirmasi.</i>",
     "",
+    "<b>Voice note</b>",
+    "Rekam maksimal 60 detik — saya transkripsikan dulu, tampilkan yang saya dengar, lalu proses seperti pesan teks.",
+    "<i>Audio hanya diproses di memori dan tidak disimpan.</i>",
+    "",
     "<b>Foto struk</b>",
     "Kirim foto bon belanja → saya baca total + kategorinya.",
     "<i>Foto hanya diproses di memori dan tidak disimpan.</i>",
     "",
     "<b>Kelola dompet, kategori, anggaran</b>",
     "Cukup minta lewat chat, saya yang ubah datanya:",
-    "• \"buat dompet Nikah 2jt\"",
-    "• \"masukkan 500rb ke dompet Nikah\"",
-    "• \"buat anggaran makan 5jt\"",
-    "• \"ubah anggaran transportasi jadi 800rb\"",
-    "• \"hapus kategori Liburan\"",
+    '• "buat dompet Nikah 2jt"',
+    '• "masukkan 500rb ke dompet Nikah"',
+    '• "buat anggaran makan 5jt"',
+    '• "ubah anggaran transportasi jadi 800rb"',
+    '• "hapus kategori Liburan"',
     "",
     "<b>Pertanyaan AI</b>",
     "Tanyakan secara natural bahasa Indonesia, misalnya:",
-    "• \"laporan bulan ini\"",
-    "• \"anggaran saya yang terbesar\"",
-    "• \"saldo saya berapa\"",
-    "• \"kategori pengeluaran terbesar\"",
-    "• \"dompet apa saja\"",
+    '• "laporan bulan ini"',
+    '• "anggaran saya yang terbesar"',
+    '• "saldo saya berapa"',
+    '• "kategori pengeluaran terbesar"',
+    '• "dompet apa saja"',
     "",
     "<b>Perintah</b>",
     "/ringkasan — ringkasan bulan ini",
@@ -389,6 +389,51 @@ export function rateLimitedMessage(retryAfterMs: number): string {
   return `⏳ Terlalu cepat. Tunggu ${seconds} detik lalu coba lagi.`;
 }
 
+/** Shows what the bot heard before the transcript enters the text pipeline. */
+export function voicePreviewMessage(transcript: string): string {
+  return `🎙️ <b>Didengar:</b> "${escapeHtml(transcript)}"`;
+}
+
+export const VOICE_TOO_LONG_MESSAGE = [
+  "🎙️ Voice note-nya terlalu panjang (maksimal 60 detik).",
+  "",
+  "Coba rekam ulang lebih singkat, atau ketik transaksinya: <code>makan 35rb</code>.",
+].join("\n");
+
+export const VOICE_TOO_LARGE_MESSAGE = [
+  "🎙️ Voice note-nya terlalu besar untuk saya proses (maksimal 5 MB).",
+  "",
+  "Coba rekam ulang lebih singkat, atau ketik transaksinya: <code>makan 35rb</code>.",
+].join("\n");
+
+export const VOICE_DOWNLOAD_FAILED_MESSAGE = [
+  "🤔 Saya gagal mengambil file voice note ini dari Telegram.",
+  "",
+  "Coba kirim ulang voice note-nya, atau ketik transaksinya: <code>makan 35rb</code>.",
+].join("\n");
+
+export const VOICE_TRANSCRIBE_FAILED_MESSAGE = [
+  "🎙️ Maaf, voice note ini belum bisa saya transkripsikan.",
+  "",
+  "Coba rekam ulang dengan suara lebih jelas, atau ketik transaksinya: <code>makan 35rb</code>.",
+].join("\n");
+
+export const VOICE_EMPTY_MESSAGE = [
+  "🎙️ Saya tidak mendengar ucapan yang jelas di voice note itu.",
+  "",
+  "Coba rekam ulang, atau ketik transaksinya: <code>makan 35rb</code>.",
+].join("\n");
+
+export function voiceQuotaExhaustedMessage(limit: number): string {
+  return [
+    `🎙️ Kuota AI harian kamu habis (${limit} permintaan/hari).`,
+    "",
+    "Kuota pulih lagi besok pukul 00.00 WIB.",
+    "",
+    "Sementara itu, kamu masih bisa mengetik transaksi, misalnya <code>makan 34rb</code>.",
+  ].join("\n");
+}
+
 export const PHOTO_TOO_LARGE_MESSAGE = [
   "📷 Fotonya terlalu besar untuk saya baca (maksimal 5 MB).",
   "",
@@ -413,16 +458,15 @@ function reportHeadline(report: MonthlyReport): string[] {
   ];
 }
 
-function categoryLines(
-  categories: MonthlyReport["categories"],
-  limit: number,
-): string[] {
+function categoryLines(categories: MonthlyReport["categories"], limit: number): string[] {
   if (categories.length === 0) return ["Belum ada pengeluaran bulan ini."];
 
-  return categories.slice(0, limit).map(
-    (category, index) =>
-      `${index + 1}. ${escapeHtml(category.name)} — ${formatRupiah(category.amount)}`,
-  );
+  return categories
+    .slice(0, limit)
+    .map(
+      (category, index) =>
+        `${index + 1}. ${escapeHtml(category.name)} — ${formatRupiah(category.amount)}`,
+    );
 }
 
 export function summaryMessage(report: MonthlyReport): string {

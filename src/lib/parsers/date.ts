@@ -55,12 +55,12 @@ export function parseOccurredAt(text: string, now: Date = new Date()): ParsedDat
   const lower = text.toLowerCase();
 
   const relative = lower.match(
-    /\b(kemarin lusa|lusa|kemarin|tadi|barusan|hari ini|td)\b/,
+    /\b(kemarin lusa|lusa|kemarin|kemaren|tadi|barusan|hari ini|td)\b/,
   );
   if (relative) {
     const word = relative[1];
     let date = now;
-    if (word === "kemarin") date = addWibDays(now, -1);
+    if (word === "kemarin" || word === "kemaren") date = addWibDays(now, -1);
     else if (word === "lusa") date = addWibDays(now, 2);
     else if (word === "kemarin lusa") date = addWibDays(now, -2);
     else if (word === "tadi" || word === "barusan" || word === "td") {

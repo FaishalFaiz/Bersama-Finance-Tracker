@@ -13,12 +13,18 @@ let currentKeyIndex = 0;
 export function getApiKeys(): string[] {
   const multi = process.env.GEMINI_API_KEYS;
   if (multi) {
-    return multi.split(",").map((k) => k.trim()).filter(Boolean);
+    return multi
+      .split(",")
+      .map((k) => k.trim())
+      .filter(Boolean);
   }
   const single = process.env.GEMINI_API_KEY;
   if (single) {
     // Bisa berupa satu key atau beberapa key dipisahkan koma
-    return single.split(",").map((k) => k.trim()).filter(Boolean);
+    return single
+      .split(",")
+      .map((k) => k.trim())
+      .filter(Boolean);
   }
   return [];
 }
@@ -107,6 +113,11 @@ export function getChatModel(): string {
  * chat model, atau bisa di-override via GEMINI_WRITE_MODEL (mis. gemini-3.8-flash). */
 export function getWriteModel(): string {
   return process.env.GEMINI_WRITE_MODEL || getChatModel();
+}
+
+/** Model khusus transkripsi voice note Telegram (tidak ikut model chat). */
+export function getTranscribeModel(): string {
+  return process.env.GEMINI_TRANSCRIBE_MODEL || "gemini-transcribe-1";
 }
 
 /** Daily AI request budget per user (env override friendly). */

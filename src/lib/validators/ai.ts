@@ -29,3 +29,11 @@ export const aiReceiptSchema = z.object({
 
 export type AiReceipt = z.infer<typeof aiReceiptSchema>;
 
+/**
+ * Contract for Telegram voice-note transcription. `gemini-transcribe-1` only
+ * returns plain text (it does not support JSON mode or developer instructions),
+ * so the text is validated as a bounded string.
+ */
+export const aiTranscriptSchema = z.string().trim().max(1000);
+
+export type AiTranscript = z.infer<typeof aiTranscriptSchema>;

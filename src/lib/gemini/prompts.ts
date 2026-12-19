@@ -71,14 +71,7 @@ export const RECEIPT_RESPONSE_SCHEMA = {
     confidence: { type: "number", minimum: 0, maximum: 1 },
   },
   required: ["type", "merchant", "total", "date", "category", "confidence"],
-  propertyOrdering: [
-    "type",
-    "merchant",
-    "total",
-    "date",
-    "category",
-    "confidence",
-  ],
+  propertyOrdering: ["type", "merchant", "total", "date", "category", "confidence"],
 };
 
 export function buildReceiptPrompt(input: {
@@ -99,3 +92,18 @@ export function buildReceiptPrompt(input: {
     .filter((line): line is string => line !== null)
     .join("\n");
 }
+
+/**
+ * Prompt for Telegram voice-note transcription. `gemini-transcribe-1` does not
+ * support developer instructions or JSON mode, so the instructions travel in
+ * the user turn together with the audio and the model answers with plain text.
+ */
+export const TRANSCRIBE_PROMPT = `Transkripsikan pesan suara berbahasa Indonesia ini menjadi teks.
+Aturan:
+- Tulis hanya kalimat yang diucapkan, tanpa penjelasan, komentar, atau tanda kutip pembungkus.
+- Tulis semua nominal uang dengan angka dan satuan, misalnya "tiga puluh lima ribu" menjadi "35 ribu", "dua juta" menjadi "2 juta", "satu setengah juta" menjadi "1,5 juta".
+- Pertahankan nama dompet, toko, kategori, dan kata waktu persis seperti diucapkan.
+- Pertahankan maksud perintah seperti "pindahkan ... dari dompet ... ke dompet ...".
+- Istilah asing atau bahasa gaul boleh dipertahankan.
+- Jika audio senyap atau tidak berisi ucapan yang dapat dipahami, balas dengan teks kosong.
+- Jangan mengarang isi yang tidak terdengar.`;

@@ -11,10 +11,10 @@
 |-------|-------|
 | **Project** | Bersama Finance Tracker |
 | **Started** | 2026-12-12 |
-| **Current Phase** | Fase 4 selesai (foto struk, limit AI, privasi, ekspor, hapus akun) |
-| **Current Session** | 9 (Fase 4: foto struk via Gemini Vision, limit AI harian, kebijakan privasi, ekspor data, hapus akun) |
-| **Last Updated** | 2026-12-14 |
-| **Next Session Target** | Fase 5: Merchant rules learning, auto-insight, atau Fase 7 WhatsApp (Fonnte) |
+| **Current Phase** | Fase 4 selesai (foto struk, limit AI, privasi, ekspor, hapus akun) + voice note Telegram |
+| **Current Session** | Voice note Telegram: transkripsi `gemini-transcribe-1` → preview "Didengar" → pipeline teks |
+| **Last Updated** | 2026-12-19 |
+| **Next Session Target** | Deploy & uji voice note di bot; lanjut Fase 5 (merchant rules/auto-insight) atau Fase 7 WhatsApp |
 
 ---
 
@@ -402,5 +402,22 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 ### Next Move
 - Jalankan migration dompet di Supabase, uji: catat pemasukan 5jt → buat Dompet 1 2,5jt → Dompet 2 2,5jt → pengeluaran "makan 50rb dari dompet Harian" → cek saldo dompet turun dan total tetap ≤ saldo utama.
 - Hapus endpoint dev sebelum rilis: `src/app/api/dev-chat/route.ts`, `src/app/api/dev-manage/route.ts`.
+
+### Sesi 2026-12-19 (selesai) - Voice note Telegram
+- Alur: `message.voice` → cek akun tertaut + rate limit → download audio ke memori → cek kuota → transkripsi `gemini-transcribe-1` → balas `🎙️ Didengar: "..."` → transkrip masuk pipeline teks yang sama (fast path, draf, AI, multi-transaksi, dompet, pertanyaan, manajemen).
+- `src/lib/validators/telegram.ts`: schema `message.voice` (`file_id`, `file_unique_id`, `duration`, `mime_type?`, `file_size?`).
+- `src/lib/telegram/voice.ts` (baru): `downloadTelegramVoice()` di memori; batas **60 detik** dan **5 MB** (`MAX_VOICE_DURATION_SECONDS`, `MAX_VOICE_BYTES`); sniff MIME `audio/ogg` (OggS/Opus), `audio/mpeg`, `audio/wav`, `audio/mp4`; error `too_long`/`too_large`/`failed`.
+- `src/lib/gemini/client.ts`: `getTranscribeModel()` dari `GEMINI_TRANSCRIBE_MODEL`, default `gemini-transcribe-1` (tidak fallback ke model chat).
+- `src/lib/gemini/transcribe.ts` (baru) + `src/lib/gemini/prompts.ts` (`TRANSCRIBE_PROMPT`) + `src/lib/validators/ai.ts` (`aiTranscriptSchema` string maks 1000): **temuan live probe** — `gemini-transcribe-1` menolak `systemInstruction` ("Developer instruction is not enabled") dan JSON mode ("JSON mode is not enabled"), jadi prompt dikirim di user turn bersama audio dan output berupa teks biasa yang divalidasi Zod; model juga tidak menormalisasi nominal ("dua puluh lima ribu" tetap dieja).
+- `src/lib/parsers/amount.ts`: parser nominal ucapan Indonesia (`dua puluh lima ribu`, `lima ratus ribu`, `delapan juta`, `satu setengah juta`, `dua koma lima juta`, `seribu`, `sejuta`, dll.) digabung ke `findAmount()` sehingga transkrip voice tetap terbaca. `src/lib/parsers/date.ts` + `src/lib/wallets/hint.ts`: terima varian `kemaren`.
+- `src/lib/telegram/handle-message.ts`: `handleVoiceMessage()` baru; logika teks diekstrak ke `handleTextMessage(message, telegramUserId, text, options)`. Opsi `quotaAlreadyConsumed` + `rateLimitAlreadyChecked` mencegah tagihan ganda: **1 voice note = 1 kuota AI** dan rate limit tidak dicek dua kali; transkrip tidak memicu command slash.
+- `src/lib/telegram/messages.ts`: `voicePreviewMessage()` (HTML-escaped), pesan terlalu panjang/besar/gagal unduh/gagal transkripsi/kosong/kuota habis; `/help` dan `/start` menyebut voice note + privasi.
+- `.env.example` + `README.md`: dokumentasi `GEMINI_TRANSCRIBE_MODEL` dan fitur voice note. `source` transaksi tetap `text`; `raw_input` = hasil transkrip. **Tidak ada migration database.** Audio hanya di memori, tidak disimpan.
+- Verified: `npm run typecheck`, `npm run lint`, `npm run build` lolos. Live probe `gemini-transcribe-1` dengan WAV & OGG/Opus sintetis: HTTP 200, hasil contoh "Beli kopi dua puluh lima ribu dari dompet harian."; tes parser via `tsx`: 25.000 (Makanan & Minuman), 35.000 + tanggal kemarin, 8.000.000 (Gaji Bulanan). Belum diuji end-to-end lewat Telegram produksi.
+
+### Next Move
+- Deploy dan uji voice note langsung di bot Telegram: transaksi biasa, `dari dompet ...`, transfer antar dompet, multi-transaksi, pertanyaan laporan, voice >60 detik, kuota habis, chat belum tertaut, dan voice di grup (diabaikan).
+- `GEMINI_TRANSCRIBE_MODEL` opsional di Vercel; kosong = default `gemini-transcribe-1`.
+- Masih dari sesi sebelumnya: jalankan migration dompet di Supabase bila belum; hapus endpoint dev sebelum rilis.
 
 

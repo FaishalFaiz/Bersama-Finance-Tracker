@@ -63,12 +63,12 @@ gaji 5jt
 belanja bulanan 250rb dari dompet Harian
 ```
 
-atau kirim **foto struk**, lalu sistem akan membaca nominal, tanggal, dan kategori secara otomatis. Semua data masuk ke dasbor web milik pengguna itu sendiri.
+atau kirim **foto struk** / **voice note** (maks. 60 detik), lalu sistem akan membaca nominal, tanggal, dan kategori secara otomatis. Suara ditranskripsikan dengan `gemini-transcribe-1`, ditampilkan dulu sebagai "Didengar", lalu diproses seperti pesan teks. Semua data masuk ke dasbor web milik pengguna itu sendiri.
 
 Aplikasi ini menggabungkan empat hal:
 
 1. **Pencatatan tanpa friksi** — chat Telegram, bukan form panjang.
-2. **AI yang membantu, bukan mengarang** — nominal dan tanggal diparse deterministik, AI dipakai untuk kategorisasi dan pembacaan struk, lalu hasilnya divalidasi.
+2. **AI yang membantu, bukan mengarang** — nominal dan tanggal diparse deterministik, AI dipakai untuk kategorisasi, pembacaan struk, dan transkripsi suara, lalu hasilnya divalidasi.
 3. **Dasbor yang rapi** — ringkasan bulanan, riwayat, laporan, anggaran, dan dompet.
 4. **Isolasi data yang serius** — Row Level Security di setiap tabel, service role hanya di server.
 
@@ -83,12 +83,12 @@ Bersama dibuat **multi-user** dan **self-hostable**: siapa pun bisa meng-clone r
 | Pilar | Penjelasan |
 | --- | --- |
 | 💬 **Chat-first** | Transaksi dibuat dari pesan Telegram. Tidak ada form wajib sebelum mencatat. |
-| 🤖 **AI Terkendali** | Gemini hanya mengisi bagian yang sulit (kategori, merchant, struk). Nominal & tanggal tetap diparse aturan. |
+| 🤖 **AI Terkendali** | Gemini hanya mengisi bagian yang sulit (kategori, merchant, struk, transkripsi voice note). Nominal & tanggal tetap diparse aturan. |
 | 🧾 **Preview sebelum simpan** | Input ambigu menjadi draf `pending` dengan tombol Simpan / Ubah Kategori / Ubah Tipe / Batal. |
 | 👤 **Multi-user** | Satu bot melayani banyak akun. Setiap query dibatasi `user_id` + RLS di database. |
 | 👛 **Dompet sebagai alokasi** | Dompet adalah pembagian dari saldo utama, bukan angka yang berdiri sendiri. |
 | 📊 **Dasbor terstruktur** | Ringkasan bulan, tren, kategori terbesar, anggaran, dan riwayat yang bisa difilter. |
-| 🔐 **Privasi sejak awal** | Foto struk diproses di memori, consent saat daftar, ekspor data, dan hapus akun. |
+| 🔐 **Privasi sejak awal** | Foto struk dan voice note diproses di memori, consent saat daftar, ekspor data, dan hapus akun. |
 | 🏠 **Self-hostable** | Schema SQL, skrip webhook, dan dokumentasi setup disertakan. |
 
 ### Prinsip desain
@@ -105,9 +105,9 @@ Bersama dibuat **multi-user** dan **self-hostable**: siapa pun bisa meng-clone r
 
 | Area | Fitur |
 | --- | --- |
-| **Bot Telegram** | Catat pemasukan/pengeluaran dari teks, multi-transaksi dalam satu pesan, foto struk, `/undo`, `/ringkasan`, `/laporan`, `/help`. |
+| **Bot Telegram** | Catat pemasukan/pengeluaran dari teks, multi-transaksi dalam satu pesan, foto struk, voice note (transkripsi `gemini-transcribe-1`, preview "Didengar", maks. 60 detik), `/undo`, `/ringkasan`, `/laporan`, `/help`. |
 | **AI Assistant** | Tanya jawab keuangan dengan data asli (`get_report`, `get_transactions`, `get_wallets`, dll.) dan perintah tulis (buat/ubah/hapus dompet, kategori, anggaran, transfer dompet). |
-| **Parser Deterministik** | Nominal Indonesia (`25rb`, `2jt`, `1,5jt`, `50k`, `Rp 25.000`) dan tanggal WIB (`kemarin`, `5 des`, `05/12`). |
+| **Parser Deterministik** | Nominal Indonesia (`25rb`, `2jt`, `1,5jt`, `50k`, `Rp 25.000`, juga angka ucapan seperti `dua puluh lima ribu`) dan tanggal WIB (`kemarin`/`kemaren`, `5 des`, `05/12`). |
 | **Preview & Konfirmasi** | Draf `pending` + inline keyboard; dedupe `update_id` agar pesan ulang tidak tercatat ganda. |
 | **Dasbor** | Kartu pemasukan/pengeluaran/saldo bulan ini, dompet, transaksi terbaru, target anggaran, porsi pengeluaran. |
 | **Riwayat** | Tabel transaksi + filter tipe + pencarian + paginasi. |
@@ -332,7 +332,8 @@ npm run start
 | `GEMINI_MODEL` | — | Model default, mis. `gemini-3.5-flash-lite`. |
 | `GEMINI_CHAT_MODEL` | — | Model untuk asisten function calling. Kosong = ikut `GEMINI_MODEL`. |
 | `GEMINI_WRITE_MODEL` | — | Model untuk operasi tulis dompet/kategori/anggaran. Kosong = ikut chat. |
-| `AI_DAILY_LIMIT` | — | Kuota AI harian per pengguna (default `40`). |
+| `GEMINI_TRANSCRIBE_MODEL` | — | Model transkripsi voice note Telegram. Kosong = `gemini-transcribe-1`. |
+| `AI_DAILY_LIMIT` | — | Kuota AI harian per pengguna (default `40`). Satu voice note memakai 1 kuota. |
 | `TELEGRAM_BOT_TOKEN` | ✅ | Token dari @BotFather. |
 | `TELEGRAM_BOT_USERNAME` | — | Username bot tanpa `@`, default `BersamaFinanceBot`. |
 | `TELEGRAM_WEBHOOK_SECRET` | ✅ | String acak; diverifikasi di setiap request webhook. |
@@ -473,6 +474,7 @@ Checklist manual yang disarankan:
 - Buat kode tautan → `/start KODE` → bot membalas dengan nama akun.
 - Kirim `kopi 25rb` → tersimpan langsung; kirim pesan ambigu → muncul tombol konfirmasi.
 - Kirim foto struk → hasil terbaca masuk sebagai transaksi/draf.
+- Kirim voice note (≤60 detik) → bot membalas "🎙️ Didengar: ..." lalu memprosesnya seperti pesan teks; voice >60 detik ditolak.
 - Catat pemasukan 5jt → buat dua dompet 2,5jt → coba dompet ketiga 2,5jt (harus ditolak).
 - Catat `makan 50rb dari dompet Harian` → saldo dompet turun, total tetap ≤ saldo utama.
 - Pindahkan saldo antar dompet dari web & bot → total tidak berubah.
@@ -507,6 +509,7 @@ Checklist manual yang disarankan:
 - **Chat pribadi saja**; update dari grup/channel diabaikan.
 - **Kode tautan** berlaku sekali, kedaluwarsa 15 menit, disimpan sebagai hash.
 - **Foto struk** diproses di memori dan tidak disimpan; hanya hasil ekstraksi yang masuk database.
+- **Voice note** (maks. 60 detik / 5 MB) diunduh dan ditranskripsikan di memori, tidak disimpan ke disk/Storage; hanya teks transkrip yang menjadi `raw_input` transaksi.
 - **Rate limit** untuk login, daftar, magic link, reset password, update password, dan chat.
 - **Kuota AI harian** per pengguna untuk menjaga kuota Gemini gratis bersama.
 - **Kontrol pengguna**: halaman kebijakan privasi, consent saat daftar, ekspor data JSON, dan hapus akun total.
@@ -555,7 +558,7 @@ flowchart TD
 **Sudah tersedia**
 
 - [x] Fondasi Next.js 16 + Supabase + RLS + Auth
-- [x] Bot Telegram: teks, multi-transaksi, foto struk, preview & konfirmasi
+- [x] Bot Telegram: teks, multi-transaksi, foto struk, voice note (transkripsi Gemini), preview & konfirmasi
 - [x] AI assistant: tanya jawab + perintah tulis (dompet, kategori, anggaran, transfer)
 - [x] Dasbor, riwayat, laporan, anggaran, dompet & kategori
 - [x] Dompet sebagai pembagian saldo + sinkronisasi transaksi via trigger

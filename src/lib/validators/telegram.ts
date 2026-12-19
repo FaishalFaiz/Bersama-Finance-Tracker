@@ -17,6 +17,14 @@ const telegramChatSchema = z.object({
   first_name: z.string().optional(),
 });
 
+const telegramVoiceSchema = z.object({
+  file_id: z.string(),
+  file_unique_id: z.string(),
+  duration: z.number().int().nonnegative(),
+  mime_type: z.string().optional(),
+  file_size: z.number().int().optional(),
+});
+
 const telegramMessageSchema = z.object({
   message_id: z.number().int(),
   from: telegramUserSchema.optional(),
@@ -24,6 +32,7 @@ const telegramMessageSchema = z.object({
   date: z.number().int(),
   text: z.string().optional(),
   caption: z.string().optional(),
+  voice: telegramVoiceSchema.optional(),
   photo: z
     .array(
       z.object({
