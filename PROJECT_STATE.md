@@ -413,10 +413,10 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 - `src/lib/telegram/handle-message.ts`: `handleVoiceMessage()` baru; logika teks diekstrak ke `handleTextMessage(message, telegramUserId, text, options)`. Opsi `quotaAlreadyConsumed` + `rateLimitAlreadyChecked` mencegah tagihan ganda: **1 voice note = 1 kuota AI** dan rate limit tidak dicek dua kali; transkrip tidak memicu command slash.
 - `src/lib/telegram/messages.ts`: `voicePreviewMessage()` (HTML-escaped), pesan terlalu panjang/besar/gagal unduh/gagal transkripsi/kosong/kuota habis; `/help` dan `/start` menyebut voice note + privasi.
 - `.env.example` + `README.md`: dokumentasi `GEMINI_TRANSCRIBE_MODEL` dan fitur voice note. `source` transaksi tetap `text`; `raw_input` = hasil transkrip. **Tidak ada migration database.** Audio hanya di memori, tidak disimpan.
-- Verified: `npm run typecheck`, `npm run lint`, `npm run build` lolos. Live probe `gemini-transcribe-1` dengan WAV & OGG/Opus sintetis: HTTP 200, hasil contoh "Beli kopi dua puluh lima ribu dari dompet harian."; tes parser via `tsx`: 25.000 (Makanan & Minuman), 35.000 + tanggal kemarin, 8.000.000 (Gaji Bulanan). Belum diuji end-to-end lewat Telegram produksi.
+- Verified: `npm run typecheck`, `npm run lint`, `npm run build` lolos. Live probe `gemini-transcribe-1` dengan WAV & OGG/Opus sintetis: HTTP 200, hasil contoh "Beli kopi dua puluh lima ribu dari dompet harian."; tes parser via `tsx`: 25.000 (Makanan & Minuman), 35.000 + tanggal kemarin, 8.000.000 (Gaji Bulanan). Deploy `817d114` → Vercel ✅. Belum diuji end-to-end lewat Telegram produksi.
 
 ### Next Move
-- Deploy dan uji voice note langsung di bot Telegram: transaksi biasa, `dari dompet ...`, transfer antar dompet, multi-transaksi, pertanyaan laporan, voice >60 detik, kuota habis, chat belum tertaut, dan voice di grup (diabaikan).
+- Uji voice note langsung di bot Telegram produksi: transaksi biasa, `dari dompet ...`, transfer antar dompet, multi-transaksi, pertanyaan laporan, voice >60 detik, kuota habis, chat belum tertaut, dan voice di grup (diabaikan).
 - `GEMINI_TRANSCRIBE_MODEL` opsional di Vercel; kosong = default `gemini-transcribe-1`.
 - Masih dari sesi sebelumnya: jalankan migration dompet di Supabase bila belum; hapus endpoint dev sebelum rilis.
 
