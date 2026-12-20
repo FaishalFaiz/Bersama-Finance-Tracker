@@ -110,8 +110,8 @@ Bersama dibuat **multi-user** dan **self-hostable**: siapa pun bisa meng-clone r
 | **AI Assistant** | Tanya jawab keuangan dengan data asli (`get_report`, `get_transactions`, `get_wallets`, dll.) dan perintah tulis (buat/ubah/hapus dompet, kategori, anggaran, transfer dompet). |
 | **Parser Deterministik** | Nominal Indonesia (`25rb`, `2jt`, `1,5jt`, `50k`, `Rp 25.000`, juga angka ucapan seperti `dua puluh lima ribu`) dan tanggal WIB (`kemarin`/`kemaren`, `5 des`, `05/12`). |
 | **Preview & Konfirmasi** | Draf `pending` + inline keyboard; dedupe `update_id` agar pesan ulang tidak tercatat ganda. |
-| **Dasbor** | Kartu pemasukan/pengeluaran/saldo bulan ini, dompet, transaksi terbaru, target anggaran, porsi pengeluaran. |
-| **Riwayat** | Tabel transaksi + filter tipe + pencarian + paginasi. |
+| **Dasbor** | Kartu pemasukan/pengeluaran/saldo bulan ini, dompet, transaksi terbaru, target anggaran, porsi pengeluaran. Tombol **Tambah Transaksi** membuka modal input pemasukan/pengeluaran langsung dari web. |
+| **Riwayat** | Tabel transaksi + filter tipe + pencarian + paginasi + kolom **Aksi** untuk mengubah dan menghapus transaksi (dengan konfirmasi), plus tombol Tambah Transaksi. |
 | **Laporan** | Tren bulanan, kategori terbesar, saldo akhir bulan, tips otomatis. |
 | **Dompet & Kategori** | CRUD dompet/kategori, alokasi saldo, peringatan over-alokasi, transfer antar dompet. |
 | **Anggaran** | Anggaran bulanan per kategori, progress bar, status over-budget. |
@@ -489,6 +489,7 @@ Setelah schema dijalankan, setiap user baru otomatis mendapat row `profiles` + 1
 | Landing page | `src/components/landing/*`, `src/app/page.tsx` |
 | Dasbor & kartu metrik | `src/app/(dashboard)/dashboard/page.tsx`, `src/components/dashboard/*` |
 | Riwayat & filter | `src/app/(dashboard)/riwayat/page.tsx`, `src/components/dashboard/riwayat-client.tsx` |
+| Form transaksi web (tambah/edit/hapus) | `src/components/transactions/*`, `src/actions/transactions.ts` |
 | Dompet & kategori | `src/app/(dashboard)/dompet/page.tsx`, `src/components/dompet/*` |
 | Aturan alokasi & transfer | `src/lib/wallets/*`, `src/actions/wallets.ts` |
 | Anggaran | `src/actions/budgets.ts`, `src/components/anggaran/*` |
@@ -540,6 +541,8 @@ Checklist manual yang disarankan:
 - Kirim `kopi 25rb` → tersimpan langsung; kirim pesan ambigu → muncul tombol konfirmasi.
 - Kirim foto struk → hasil terbaca masuk sebagai transaksi/draf.
 - Kirim voice note (≤60 detik) → bot membalas "🎙️ Didengar: ..." lalu memprosesnya seperti pesan teks; voice >60 detik ditolak.
+- Klik **Tambah Transaksi** di Dasbor atau Riwayat → isi tipe, nominal, kategori, dompet, tanggal, lalu simpan; cek saldo dompet & ringkasan ikut berubah.
+- Di Riwayat, klik ikon edit untuk mengubah transaksi dan ikon hapus untuk menghapus (dengan konfirmasi); cek saldo dompet kembali menyesuaikan.
 - Catat pemasukan 5jt → buat dua dompet 2,5jt → coba dompet ketiga 2,5jt (harus ditolak).
 - Catat `makan 50rb dari dompet Harian` → saldo dompet turun, total tetap ≤ saldo utama.
 - Pindahkan saldo antar dompet dari web & bot → total tidak berubah.

@@ -2,12 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth";
 import { isSchemaMissing } from "@/lib/supabase/errors";
-import {
-  countTransactionsAction,
-  getTransactionsAction,
-} from "@/actions/transactions";
+import { countTransactionsAction, getTransactionsAction } from "@/actions/transactions";
+import { getCategories, getWallets } from "@/lib/supabase/queries";
 import { currentMonthRange } from "@/lib/utils/period";
 import { RiwayatClient } from "@/components/dashboard/riwayat-client";
+import type { Category, Transaction, Wallet } from "@/types/database";
 
 export const metadata: Metadata = {
   title: "Riwayat Transaksi",
@@ -43,16 +42,26 @@ async function RiwayatServerContent({
   const filterType = (params.filter as "all" | "income" | "expense") || "all";
   const search = (params.search as string) || "";
 
-  let rows;
+  let rows: Transaction[];
   let totalCount: number;
+  let categories: Category[];
+  let wallets: Wallet[];
   try {
-    [rows, totalCount] = await Promise.all([
-      getTransactionsAction(user.id, range, 20, (page - 1) * 20),
+    [rows, totalCount, categories, wallets] = await Promise.all([
+      getTransactionsAction(
+        user.id,
+        range,
+        20,
+        (page - 1) * 20,
+        filterType === "all" ? undefined : filterType,
+      ),
       countTransactionsAction(
         user.id,
         range,
         filterType === "all" ? undefined : filterType,
       ),
+      getCategories(user.id),
+      getWallets(user.id),
     ]);
   } catch (error) {
     if (isSchemaMissing(error as { code?: string; message?: string })) {
@@ -65,6 +74,8 @@ async function RiwayatServerContent({
     <RiwayatClient
       initialTransactions={rows}
       initialTotalCount={totalCount}
+      categories={categories}
+      wallets={wallets}
       userId={user.id}
       range={range}
       initialPage={page}

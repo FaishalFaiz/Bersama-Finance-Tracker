@@ -12,8 +12,8 @@
 | **Project** | Bersama Finance Tracker |
 | **Started** | 2026-12-12 |
 | **Current Phase** | Fase 4 selesai (foto struk, limit AI, privasi, ekspor, hapus akun) + voice note Telegram |
-| **Current Session** | Voice note Telegram: fix `gemini-transcribe-1` via API `v1beta` + dokumentasi lengkap di README |
-| **Last Updated** | 2026-12-19 |
+| **Current Session** | CRUD transaksi web: tombol Tambah Transaksi di Dasbor & Riwayat, modal tambah/edit, kolom Aksi hapus dengan konfirmasi | 
+| **Last Updated** | 2026-12-20 |
 | **Next Session Target** | Deploy & uji voice note di bot; lanjut Fase 5 (merchant rules/auto-insight) atau Fase 7 WhatsApp |
 
 ---
@@ -430,5 +430,21 @@ npm run test:isolation # Uji RLS 2 user (setelah schema dijalankan)
 ### Sesi 2026-12-20 - Dokumentasi voice note di README
 - `README.md`: tambah bagian khusus **Voice Note Telegram** (cara kerja, contoh, batas & pesan error, privasi & kuota, file terkait), update daftar isi, diagram alur (cabang voice note), tabel Panduan Edit, dan baris troubleshooting batas 60 detik / 5 MB.
 - Verified: `npx prettier --check README.md PROJECT_STATE.md` lolos.
+
+### Sesi 2026-12-20 (lanjutan) — CRUD transaksi di web (Dasbor + Riwayat)
+- `src/actions/transactions.ts`: action baru `createTransactionAction`, `updateTransactionAction`, `deleteTransactionAction` (Zod, `getCurrentUser()`, validasi kepemilikan kategori/dompet lewat query ber-`user_id`, `findAmount()` untuk nominal, `fromWib()` untuk `datetime-local` WIB, `source: "web"`, status `confirmed`, hanya transaksi `confirmed` milik user yang bisa diubah/dihapus, `revalidatePath` untuk Dasbor/Riwayat/Laporan/Dompet/Anggaran). `getTransactionsAction`/`countTransactionsAction` dapat filter tipe opsional.
+- `src/components/transactions/transaction-form-modal.tsx` (baru): modal tambah/edit dengan `Modal`, `Field`, `SubmitButton`, `Icon`; toggle tipe Pengeluaran/Pemasukan, kategori menyesuaikan tipe, dompet opsional, tanggal & waktu WIB, merchant, catatan.
+- `src/components/transactions/add-transaction-button.tsx` (baru): tombol Tambah Transaksi + modal + `router.refresh()`.
+- Dasbor: header "Dasbor" + caption dengan tombol Tambah Transaksi di kanan; banner, metrik, dompet, dan grid tidak diubah. Caption kartu Transaksi Terbaru kini menyebut input manual.
+- Riwayat: tombol Tambah Transaksi di header; kolom Aksi (edit → modal terisi data, hapus → `ConfirmDeleteModal`); tabel `overflow-x-auto` + `min-w-[760px]`; refetch daftar/total mengikuti filter & halaman aktif; caption empty state disesuaikan.
+- `src/lib/utils/datetime.ts`: tambah `wibDateTimeInputValue()`.
+- `README.md`: perbarui tabel halaman Dasbor/Riwayat, baris file terkait, dan panduan cepat.
+- **Tidak ada migration database.** Trigger `sync_wallet_balance` yang ada otomatis menyesuaikan saldo dompet.
+- Verified: `npm run typecheck`, `npm run lint`, `npm run build` lolos; Prettier lolos.
+
+### Next Move
+- Uji manual CRUD transaksi di web: tambah pemasukan/pengeluaran dari Dasbor & Riwayat, edit tipe/nominal/kategori/dompet/tanggal, hapus dengan konfirmasi, cek saldo dompet & saldo utama, filter/pagination, dan tampilan mobile.
+- Uji voice note langsung di bot Telegram produksi setelah fix `v1beta`.
+- Masih pending: jalankan migration dompet di Supabase bila belum; hapus endpoint dev (`src/app/api/dev-chat`, `src/app/api/dev-manage`) sebelum rilis.
 
 

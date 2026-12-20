@@ -95,3 +95,10 @@ export function addWibDays(date: Date, days: number): Date {
   const p = wibParts(date);
   return fromWib({ ...p, day: p.day + days });
 }
+
+/** `YYYY-MM-DDTHH:mm` in WIB for `<input type="datetime-local">`. */
+export function wibDateTimeInputValue(date: Date = new Date()): string {
+  const p = wibParts(date);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${p.year}-${pad(p.month + 1)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+}
